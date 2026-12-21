@@ -30,14 +30,17 @@
 
   const CUSTOM_TRIGGERS = [
     { v: 'always', label: 'Always', t: { kind: 'always' } },
-    ...[1, 2, 3, 4, 5, 6, 7, 8].map((h) => ({ v: 'contains' + h, label: 'Hand contains ' + E.HANDS[h].name, t: { kind: 'contains', hand: h } })),
+    ...[1, 2, 3, 4, 5, 6, 7].map((h) => ({ v: 'contains' + h, label: 'Hand contains ' + E.HANDS[h].name, t: { kind: 'contains', hand: h } })),
     ...E.SUITS.map((s, i) => ({ v: 'suit' + i, label: 'Per scoring ' + s + ' card', t: { kind: 'card', suits: [i] } })),
-    { v: 'face', label: 'Per scoring J, Q or K', t: { kind: 'card', ranks: [11, 12, 13] } },
+    { v: 'face', label: 'Per scoring J, Q or K', t: { kind: 'card', face: true } },
     { v: 'ace', label: 'Per scoring Ace', t: { kind: 'card', ranks: [14] } },
     { v: 'even', label: 'Per scoring even card (2–10)', t: { kind: 'card', ranks: [2, 4, 6, 8, 10] } },
     { v: 'odd', label: 'Per scoring A, 3, 5, 7, 9', t: { kind: 'card', ranks: [14, 3, 5, 7, 9] } },
     { v: 'disc2', label: 'With 2+ Discards left', t: { kind: 'discards', min: 2 } },
+    { v: 'perDisc', label: 'Per Discard left', t: { kind: 'perDiscard' } },
+    { v: 'last', label: 'On the last Play of the round', t: { kind: 'lastPlay' } },
     { v: 'all5', label: 'All 5 played cards score', t: { kind: 'allscore' } },
+    { v: 'perUnscored', label: 'Per played card that doesn\'t score', t: { kind: 'perUnscored' } },
     { v: 'perInf', label: 'Per Informant owned', t: { kind: 'perInformant' } },
   ];
 
@@ -72,9 +75,24 @@
   function load() {
     try {
       const raw = localStorage.getItem(STORE_KEY);
-      if (raw) return Object.assign(defaultState(), JSON.parse(raw));
+      if (raw) return migrate(Object.assign(defaultState(), JSON.parse(raw)));
     } catch (_) { /* ignore */ }
     return defaultState();
+  }
+  // Older saves: drop removed Informants and Insignias, convert old custom Informants.
+  function migrate(st) {
+    st.informants = (st.informants || []).map((e) => {
+      if (e.custom && !e.fx && e.trigger) {
+        const fx = Object.assign({}, e.trigger, { [e.effect]: e.amount });
+        return Object.assign({}, e, { fx: [fx], count: 1 });
+      }
+      return e;
+    }).filter((e) => e.custom || E.INFORMANT_BY_ID[e.id]);
+    for (const c of st.hand || []) {
+      if (c.ins && !E.INSIGNIAS[c.ins]) c.ins = c.ins === 'seize50' ? '' : '';
+      if (!c.emo) c.emo = '';
+    }
+    return st;
   }
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) { /* ignore */ }
@@ -115,8 +133,11 @@
     return pile;
   }
 
-  function cardFace(c, extraClass) {
-    return el('span', { class: 'card suit-' + c.s + (extraClass ? ' ' + extraClass : '') },
+  function cardFace(c, extraClass, chaos) {
+    if (chaos || c.ins === 'chaos') {
+      return el('span', { class: 'card chaos' + (extraClass ? ' ' + extraClass : ''), title: 'Chaos card' }, el('span', { class: 'rank' }, '✦'), el('span', { class: 'suit' }, 'Chaos'));
+    }
+    return el('span', { class: 'card suit-' + c.s + (c.ins === 'morph' ? ' wild' : '') + (extraClass ? ' ' + extraClass : '') },
       el('span', { class: 'rank' }, E.rankLabel(c.r)),
       el('span', { class: 'suit' }, E.SUIT_ICONS[c.s]));
   }
@@ -149,9 +170,12 @@
       const sel = el('select', { 'aria-label': 'Insignia for ' + cardText(c), onchange: (e) => { c.ins = e.target.value; changed(); } },
         Object.entries(E.INSIGNIAS).map(([k, v]) => el('option', { value: k }, v.name)));
       sel.value = c.ins || '';
+      const emo = el('select', { 'aria-label': 'Emotion for ' + cardText(c), onchange: (e) => { c.emo = e.target.value; changed(); } },
+        Object.entries(E.EMOTIONS).map(([k, v]) => el('option', { value: k }, v.name)));
+      emo.value = c.emo || '';
       box.append(el('div', { class: 'hand-card' },
-        cardFace(c, c.ins ? 'has-ins' : ''),
-        sel,
+        cardFace(c, c.ins || c.emo ? 'has-ins' : '', c.ins === 'chaos'),
+        sel, emo,
         el('button', { class: 'x', title: 'Remove', 'aria-label': 'Remove ' + cardText(c), onclick: () => { state.hand.splice(i, 1); changed(); } }, '×')));
     });
   }
@@ -209,7 +233,7 @@
       } else {
         if (state.hand.length >= 12) return;
         if (available(r, s) <= 0) state.deckComp[k] = (state.deckComp[k] || 0) + 1; // a card the deck didn't list (e.g. a suit seal)
-        state.hand.push({ r, s, ins: '' });
+        state.hand.push({ r, s, ins: '', emo: '' });
       }
     }
     changed();
@@ -222,8 +246,13 @@
     state.informants.forEach((entry, i) => {
       const def = informantDef(entry);
       if (!def) return;
+      const counter = (def.fx || []).find((f) => f.kind === 'counter' && f.label);
       list.append(el('li', {},
-        el('div', { class: 'inf-text' }, el('strong', {}, def.name), el('span', { class: 'muted' }, ' ' + def.desc)),
+        el('div', { class: 'inf-text' }, el('strong', {}, def.name), el('span', { class: 'muted' }, ' ' + def.desc),
+          counter ? el('label', { class: 'counter' }, counter.label.charAt(0).toUpperCase() + counter.label.slice(1) + ': ',
+            el('input', { type: 'number', min: 0, step: 1, value: entry.count || 0, 'aria-label': def.name + ' ' + counter.label,
+              onchange: (e) => { entry.count = Math.max(0, +e.target.value || 0); changed(); } })) : null,
+          (def.fx || []).length === 0 && !def.custom ? el('span', { class: 'muted small' }, ' (counts for Acquaintances only)') : null),
         el('div', { class: 'inf-btns' },
           el('button', { class: 'mini', title: 'Move up', 'aria-label': 'Move ' + def.name + ' up', disabled: i === 0 ? '' : null, onclick: () => move(i, -1) }, '↑'),
           el('button', { class: 'mini', title: 'Move down', 'aria-label': 'Move ' + def.name + ' down', disabled: i === state.informants.length - 1 ? '' : null, onclick: () => move(i, 1) }, '↓'),
@@ -234,7 +263,13 @@
     }
     const sel = $('addInformant');
     if (!sel.options.length) {
-      for (const inf of E.INFORMANTS) sel.append(el('option', { value: inf.id }, inf.name + (inf.price ? ' (' + inf.price + ')' : '') + ': ' + inf.desc));
+      for (const rar of ['Common', 'Rare', 'Epic', 'Supreme']) {
+        const g = el('optgroup', { label: rar });
+        for (const inf of E.INFORMANTS.filter((i) => i.rarity === rar).sort((a, b) => a.name.localeCompare(b.name))) {
+          g.append(el('option', { value: inf.id }, inf.name + ' (' + inf.price + '): ' + inf.desc));
+        }
+        sel.append(g);
+      }
     }
     const ct = $('cTrigger');
     if (!ct.options.length) for (const t of CUSTOM_TRIGGERS) ct.append(el('option', { value: t.v }, t.label));
@@ -248,7 +283,7 @@
   }
 
   function idealOrder(list) {
-    const rank = (e) => { const d = informantDef(e); return d && d.effect === 'xint' ? 1 : 0; };
+    const rank = (e) => { const d = informantDef(e); return d && (d.fx || []).some((f) => f.xint && f.kind !== 'card') ? 1 : 0; };
     return list.map((e, i) => [e, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
   }
 
@@ -315,9 +350,9 @@
   }
 
   function engineState() {
-    const informants = state.informants.map(informantDef).filter(Boolean);
+    const informants = state.informants.map((e) => ({ def: informantDef(e), count: e.custom ? 1 : (e.count || 0) })).filter((x) => x.def);
     return {
-      hand: state.hand.map((c) => ({ r: c.r, s: c.s, ins: c.ins || '' })),
+      hand: state.hand.map((c) => ({ r: c.r, s: c.s, ins: c.ins || '', emo: c.emo || '' })),
       deck: drawPile(),
       hands: state.levels.map((l) => ({ chips: l.chips, int: l.int })),
       informants,
@@ -375,7 +410,7 @@
           fmt(p.chips) + ' Chips × ' + (Math.round(p.int * 100) / 100) + ' Integrity = ',
           el('strong', { class: 'big' }, fmt(p.score))),
         fill.length ? el('p', { class: 'hint' }, 'Add the faded cards too. They don\'t change the score, and playing them cycles them out for free.') : null,
-        hasXCards(p) ? el('p', { class: 'hint' }, 'Put the × Integrity cards (Sacrifice, Coronation) last in the order you play them.') : null);
+        hasXCards(p) ? el('p', { class: 'hint' }, 'Put the × Integrity cards (Sacrifice, Delight, Coronation) last in the order you play them.') : null);
     };
 
     if (rec.action === 'discard') {
@@ -428,7 +463,7 @@
   function hasXCards(p) {
     return p.scoring.some((i) => {
       const c = state.hand[p.pick[i]];
-      return (c.ins === 'sacrifice') || (state.informants.some((e) => e.id === 'coronation') && (c.r === 12 || c.r === 13));
+      return c.ins === 'sacrifice' || c.emo === 'delight' || (state.informants.some((e) => e.id === 'coronation') && (c.r === 12 || c.r === 13));
     });
   }
 
@@ -524,7 +559,8 @@
     const amount = +$('cAmount').value || 0;
     const name = $('cName').value.trim() || 'Custom Informant';
     const sign = effect === 'xint' ? '×' + amount + ' Integrity' : '+' + amount + (effect === 'chips' ? ' Chips' : ' Integrity');
-    state.informants.push({ custom: true, id: 'custom-' + Date.now(), name, effect, amount, trigger: trig.t, desc: sign + ' · ' + trig.label.toLowerCase() });
+    const fx = Object.assign({}, trig.t, { [effect]: amount });
+    state.informants.push({ custom: true, id: 'custom-' + Date.now(), name, fx: [fx], desc: sign + ' · ' + trig.label.toLowerCase() });
     $('cName').value = '';
     changed();
   });

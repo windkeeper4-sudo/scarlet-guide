@@ -8,7 +8,7 @@ A small web page for the Scarlet Gambit card minigame in Silver Palace. Enter yo
 
 1. **Round:** pick your Lounge and round. The target score fills in for Lounges I to IV; type it yourself on V and up. Keep Plays left and Discards left in sync with the game.
 2. **Your hand:** tap cards in the grid to add them. Use the dropdown under a card to set its Insignia (Seize, Bellow, Sacrifice, Lurk and so on).
-3. **Informants:** add the ones you own in the same top-to-bottom order as in game. "Sort them for me" moves × multipliers to the bottom. Anything missing from the list can be added as a custom Informant.
+3. **Informants:** all 72 known Informants are in the list, grouped by rarity. Add yours in the same top-to-bottom order as in game. "Sort them for me" moves × multipliers to the bottom. Informants that grow over a run (Wax Collector, Thief, Spy and so on) get a box for their current count. Anything missing can be added as a custom Informant.
 4. **Hand levels:** press + each time you buy a Lager, or type the Chips and Integrity the game shows.
 5. **What to do** shows the advice. After you act, press **I played this** or **I discarded these**, then tap the cards you drew. **Next round** resets the hand and deck.
 
@@ -26,7 +26,11 @@ Deck tracking matters for the odds. Played and discarded cards are tracked autom
 
 Numbers come from community guides (Icy Veins, Silver Palace Meta, GMTreks, AllThings.How) and may differ from the current patch.
 
-- Per-Lager gains are confirmed only for Two Pair (+20 / +2) and Flush (+15 / +3). The others are marked * and are guesses, so check them in game.
+- Informant, Wax Seal and Insignia data comes from [tooltip.gg's Scarlet Gambit planner](https://tooltip.gg/silver-palace/scarlet-gambit-planner/). Prices differ between sources, so treat them as a guide.
+- Per-Lager gains are confirmed for One Pair, Two Pair, Three of a Kind, Straight, Flush and Four of a Kind. High Card, Full House and Straight Flush are marked * and are guesses, so check them in game.
+- Rule-changing Informants are modelled as: Clemency (4-card Flushes and Straights), Leap of Faith (Straights may skip one rank), Alliance (Moon+Rose and Snowflake+Feather count as one suit), Radiatio (all played cards score), Ensemble (all cards are face cards), Odd/Even Supremacy and Encore (scoring cards trigger again), Devouring Crown (ignores Insignias).
+- Chaos cards have no rank or suit, add 50 Chips and always score. Morph cards count as any suit.
+- Informants that only affect money, hand size or discards have no score effect here. Change Hand size, Plays or Discards in the settings yourself.
 - Scoring follows Balatro-style rules: only the cards that make the hand score, Informants that say "with a Two Pair" also fire on Full Houses, and per-card effects fire for each scoring card.
 - Drawn cards are assumed to have no Insignia.
 

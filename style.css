@@ -151,3 +151,10 @@ footer { color: var(--muted); font-size: .8rem; padding: 10px 20px 30px; text-al
   .pick sup { display: none; }
   header h1 { font-size: 1.3rem; }
 }
+
+.card.chaos { background: #2a2030; color: #e8b04a; }
+.card.chaos .suit { font-size: .6rem; }
+.card.wild { background: linear-gradient(135deg, #f7efe6 60%, #e8d0ff); }
+.hand-card select + select { margin-top: -2px; }
+.informants .counter { display: block; font-size: .8rem; color: var(--muted); margin-top: 3px; }
+.informants .counter input { width: 70px; padding: 2px 6px; }

@@ -1,28 +1,69 @@
 // Run with: node tests/engine.test.js
 const assert = require('assert');
 const E = require('../engine.js');
+const T = E.HAND_TYPES;
 const hands = E.HANDS.map((h) => ({ chips: h.chips, int: h.int }));
-const c = (r, s, ins) => ({ r, s, ins });
-const ctx = (informants = [], discardsLeft = 4) => ({ hands, informants: informants.map((id) => E.INFORMANT_BY_ID[id]), discardsLeft });
+const c = (r, s, ins, emo) => ({ r, s, ins: ins || '', emo: emo || '' });
+const ctx = (ids = [], o = {}) => ({
+  hands,
+  informants: ids.map((x) => (typeof x === 'string' ? { def: E.INFORMANT_BY_ID[x], count: 0 } : { def: E.INFORMANT_BY_ID[x[0]], count: x[1] })),
+  discardsLeft: o.discardsLeft ?? 4,
+  playsLeft: o.playsLeft ?? 4,
+});
+const score = (played, held, x) => E.scorePlay(played, held || [], x || ctx()).score;
 
-// Base Two Pair: (40 + 10 + 10 + 5 + 5) × 2
-assert.strictEqual(E.scorePlay([c(13, 0), c(13, 1), c(5, 0), c(5, 2), c(2, 3)], [], ctx()).score, 140);
-// Flush scores all five cards: (50 + 2 + 5 + 9 + 10 + 11) × 6
-assert.strictEqual(E.scorePlay([c(2, 3), c(5, 3), c(9, 3), c(11, 3), c(14, 3)], [], ctx()).score, 522);
-// Ace-low straight
-assert.strictEqual(E.evaluate([c(14, 0), c(2, 1), c(3, 2), c(4, 3), c(5, 0)]).type, E.HAND_TYPES.STRAIGHT);
-// Informants: +60 chips, Moon +3 each, Lurk held ×1.5, Acquaintances +3×3, then ×1.5
-const r = E.scorePlay([c(13, 3), c(13, 1), c(5, 3), c(5, 2)], [c(2, 0, 'lurk')], ctx(['synergy', 'crescent', 'acquaintances', 'synergyDelight']));
+// Base hands
+assert.strictEqual(score([c(13, 0), c(13, 1), c(5, 0), c(5, 2), c(2, 3)]), 140); // (40+10+10+5+5)×2
+assert.strictEqual(score([c(2, 3), c(5, 3), c(9, 3), c(11, 3), c(14, 3)]), 522); // (50+37)×6
+assert.strictEqual(E.evaluate([c(14, 0), c(2, 1), c(3, 2), c(4, 3), c(5, 0)]).type, T.STRAIGHT);
+assert.strictEqual(score([c(13, 0), c(13, 1)]), 100); // tooltip example: KK = 50 × 2
+
+// Suit and hand Informants, held Lurk, Acquaintances, × last
+const r = E.scorePlay([c(13, 3), c(13, 1), c(5, 3), c(5, 2)], [c(2, 0, 'lurk')], ctx(['synergy', 'crescent', 'acquaintances', 'familyTies']));
 assert.strictEqual(r.chips, 130);
-assert.strictEqual(r.score, Math.floor(130 * ((2 + 6) * 1.5 + 12) * 1.5));
-// Cornered Crown needs 2+ discards left
-assert.strictEqual(E.scorePlay([c(14, 0)], [], ctx(['cornered'], 1)).score, 11 + 10);
-assert.strictEqual(E.scorePlay([c(14, 0)], [], ctx(['cornered'], 2)).score, (11 + 10) * 16);
+assert.strictEqual(r.score, Math.floor(130 * ((2 + 6) * 1.5 + 12)), "Acquaintances counts all 4; Family Ties needs a Flush");
+// Cornered needs 2+ discards
+assert.strictEqual(score([c(14, 0)], [], ctx(['cornered'], { discardsLeft: 1 })), 21);
+assert.strictEqual(score([c(14, 0)], [], ctx(['cornered'], { discardsLeft: 2 })), 21 * 16);
+// Emotions: Fear +50 chips, Cunning +10, Delight ×1.5
+assert.strictEqual(score([c(14, 0, '', 'fear')]), (10 + 11 + 50) * 1);
+assert.strictEqual(score([c(14, 0, '', 'cunning')]), 21 * 11);
+assert.strictEqual(score([c(14, 0, 'bellow', 'delight')]), Math.floor(21 * 5 * 1.5));
+// Chaos: no rank, +50 chips, always scores
+const ch = E.scorePlay([c(13, 0), c(13, 1), c(2, 0, 'chaos')], [], ctx());
+assert.strictEqual(ch.type, T.PAIR);
+assert.strictEqual(ch.score, (30 + 20 + 50) * 2);
+// Morph counts as any suit for a Flush
+assert.strictEqual(E.evaluate([c(2, 3), c(5, 3), c(9, 3), c(11, 3), c(14, 0, 'morph')]).type, T.FLUSH);
+// Retriggers: Odd Supremacy re-adds an odd card
+assert.strictEqual(score([c(7, 0)], [], ctx(['oddSupremacy'])), 10 + 14);
+// Clemency: 4-card Flush and Straight
+const x4 = ctx(['clemency']);
+assert.strictEqual(E.scorePlay([c(2, 1), c(6, 1), c(9, 1), c(12, 1)], [], x4).type, T.FLUSH);
+assert.strictEqual(E.scorePlay([c(3, 0), c(4, 1), c(5, 2), c(6, 3)], [], x4).type, T.STRAIGHT);
+// Leap of Faith: straight with gaps
+assert.strictEqual(E.scorePlay([c(2, 0), c(4, 1), c(6, 2), c(8, 3), c(10, 0)], [], ctx(['leap'])).type, T.STRAIGHT);
+assert.strictEqual(E.evaluate([c(2, 0), c(4, 1), c(6, 2), c(8, 3), c(10, 0)]).type, T.HC);
+// Alliance: Moon + Rose flush
+assert.strictEqual(E.scorePlay([c(2, 0), c(5, 3), c(9, 0), c(11, 3), c(13, 0)], [], ctx(['alliance'])).type, T.FLUSH);
+// Radiatio: all played cards score
+assert.strictEqual(score([c(13, 0), c(13, 1), c(5, 2)], [], ctx(['radiatio'])), (30 + 25) * 2);
+// Ensemble + Elite Privilege: every card is a face card
+assert.strictEqual(score([c(2, 0)], [], ctx(['ensemble', 'elite'])), 10 + 2 + 30);
+// Counter Informants
+assert.strictEqual(score([c(14, 0)], [], ctx([['waxCollector', 5]])), Math.floor(21 * 1.5));
+assert.strictEqual(score([c(14, 0)], [], ctx([['thief', 2]])), 21 + 40);
+// Final Throes on last play
+assert.strictEqual(score([c(14, 0)], [], ctx(['finalThroes'], { playsLeft: 1 })), 63);
+assert.strictEqual(score([c(14, 0)], [], ctx(['finalThroes'], { playsLeft: 2 })), 21);
+// Duality / Solitary / Sacrificial
+assert.strictEqual(score([c(13, 0), c(13, 1), c(4, 2)], [], ctx(['duality', 'solitary', 'sacrificial'])), (50 + 20) * (2 + 15 + 4));
+
 // Advisor: a winning play is recommended immediately
 const hand = [c(13, 0), c(13, 1), c(13, 2), c(5, 0), c(5, 2), c(2, 3), c(7, 1), c(9, 0)];
 const deck = [];
 for (const rr of E.RANKS) for (let s = 0; s < 4; s++) if (!hand.some((h) => h.r === rr && h.s === s)) deck.push({ r: rr, s });
 const adv = E.advise({ hand, deck, hands, informants: [], discardsLeft: 4, playsLeft: 4, needed: 200, maxDiscard: 5, handSize: 8 });
 assert.strictEqual(adv.recommendation.action, 'play');
-assert.strictEqual(adv.now.type, E.HAND_TYPES.FULL_HOUSE);
+assert.strictEqual(adv.now.type, T.FULL_HOUSE);
 console.log('All engine tests passed.');

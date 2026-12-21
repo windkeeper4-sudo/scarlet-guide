@@ -13,18 +13,21 @@
   const RANK_LABEL = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
   const rankLabel = (r) => RANK_LABEL[r] || String(r);
   const cardValue = (r) => (r === 14 ? 11 : r > 10 ? 10 : r);
+  const ODD = [14, 3, 5, 7, 9];
+  const EVEN = [2, 4, 6, 8, 10];
+  const FACE = [11, 12, 13];
 
   // Hand types, weakest to strongest.
   const HC = 0, PAIR = 1, TWO_PAIR = 2, THREE = 3, STRAIGHT = 4, FLUSH = 5, FULL_HOUSE = 6, QUADS = 7, STRAIGHT_FLUSH = 8;
   const HANDS = [
     { name: 'High Card', chips: 10, int: 1, lager: 'Solo', step: [10, 1], verified: false },
-    { name: 'One Pair', chips: 30, int: 2, lager: 'Golden', step: [15, 1], verified: false },
+    { name: 'One Pair', chips: 30, int: 2, lager: 'Golden', step: [15, 2], verified: true },
     { name: 'Two Pair', chips: 40, int: 2, lager: 'Double Strength', step: [20, 2], verified: true },
-    { name: 'Three of a Kind', chips: 40, int: 3, lager: 'Triple Brew', step: [20, 2], verified: false },
-    { name: 'Straight', chips: 40, int: 4, lager: 'Five Moons', step: [30, 3], verified: false },
+    { name: 'Three of a Kind', chips: 40, int: 3, lager: 'Triple Brew', step: [20, 2], verified: true },
+    { name: 'Straight', chips: 40, int: 4, lager: 'Five Moons', step: [30, 3], verified: true },
     { name: 'Flush', chips: 50, int: 6, lager: 'Unity', step: [15, 3], verified: true },
     { name: 'Full House', chips: 60, int: 6, lager: 'Smokey', step: [25, 2], verified: false },
-    { name: 'Four of a Kind', chips: 80, int: 8, lager: 'Quadra', step: [30, 3], verified: false },
+    { name: 'Four of a Kind', chips: 80, int: 8, lager: 'Quadra', step: [40, 4], verified: true },
     { name: 'Straight Flush', chips: 100, int: 10, lager: 'Ambrosia', step: [40, 4], verified: false },
   ];
 
@@ -38,138 +41,316 @@
     [FULL_HOUSE]: [FULL_HOUSE],
     [QUADS]: [QUADS],
     [STRAIGHT_FLUSH]: [STRAIGHT_FLUSH],
-    [HC]: [HC, PAIR, TWO_PAIR, THREE, STRAIGHT, FLUSH, FULL_HOUSE, QUADS, STRAIGHT_FLUSH],
   };
 
-  // Insignias that change scoring. Others (Bind, Data Leak) only affect money.
+  // Insignias (one per card). Effects without numbers in any guide have no scoring effect here.
   const INSIGNIAS = {
-    '': { name: 'None' },
+    '': { name: 'No Insignia' },
     seize: { name: 'Seize (+30 Chips)', chips: 30 },
-    seize50: { name: 'Seize+ (+50 Chips)', chips: 50 },
     bellow: { name: 'Bellow (+4 Integrity)', int: 4 },
-    sacrifice: { name: 'Sacrifice (×2 Integrity, 25% break)', xint: 2 },
-    lurk: { name: 'Lurk (×1.5 Integrity while held)', heldX: 1.5 },
-    bind: { name: 'Bind (+3 Insider Info if held)' },
-    dataleak: { name: 'Data Leak (money)' },
+    sacrifice: { name: 'Sacrifice (×2 Integrity)', xint: 2 },
+    lurk: { name: 'Lurk (×1.5 while held)', heldX: 1.5 },
+    chaos: { name: 'Chaos (+50 Chips, no rank/suit)', chips: 50, chaos: true },
+    morph: { name: 'Morph (counts as any suit)', wild: true },
+    bind: { name: 'Bind (money)' },
+    chance: { name: 'Chance' },
+  };
+  // Emotions (from Deterrence, Affectation, Ingratiation seals), tracked separately from the Insignia.
+  const EMOTIONS = {
+    '': { name: 'No emotion' },
+    fear: { name: 'Fear (+50 Chips)', chips: 50 },
+    cunning: { name: 'Cunning (+10 Integrity)', int: 10 },
+    delight: { name: 'Delight (×1.5 Integrity)', xint: 1.5 },
   };
 
   /*
-   * Informant definitions. effect: 'chips' | 'int' | 'xint'.
-   * trigger.kind:
-   *   'card'      – once per scoring card matching filter {suits?, ranks?}
-   *   'contains'  – played hand contains hand type trigger.hand
-   *   'always'
-   *   'discards'  – discards left >= trigger.min
-   *   'allscore'  – 5 cards played and all 5 score
-   *   'perInformant' – amount × number of Informants owned
+   * Informants. Data from tooltip.gg's Scarlet Gambit planner (Dec 2026).
+   * fx: list of effects. Each effect has a kind and chips / int / xint amounts.
+   *   card      – per scoring card (and per retrigger) matching filter {suits, ranks, face, plain}
+   *   contains  – played hand contains hand type `hand`
+   *   perDiscard – × discards left
+   *   discards  – discards left >= min
+   *   perInformant – × Informants owned
+   *   allscore  – 5 cards played and all score
+   *   scored    – exactly `eq` played cards score
+   *   unscoredEq – exactly `eq` played cards don't score
+   *   perUnscored – × played cards that don't score
+   *   diversity – 2+ scoring cards with different point values
+   *   cajoling  – contains Straight and 3 cards of one suit
+   *   lastPlay  – this is the last Play of the round
+ *   always    – every hand (custom Informants)
+   *   counter   – scales with a number the player enters (count); xint is +per×count
+   *   retrigger – scoring cards matching filter trigger once more
+   *   rule      – changes hand rules: radiatio, clemency, leap, alliance, ensemble, devouring
+   * Informants with no fx have no direct effect on a hand's score.
    */
-  const ODD = [14, 3, 5, 7, 9];
-  const EVEN = [2, 4, 6, 8, 10];
+  const C = 'Common', R = 'Rare', EP = 'Epic', SU = 'Supreme';
   const INFORMANTS = [
-    { id: 'synergy', name: 'Synergy Crown', price: 9, effect: 'chips', amount: 60, trigger: { kind: 'contains', hand: TWO_PAIR }, desc: '+60 Chips if the hand contains a Two Pair' },
-    { id: 'synergyDelight', name: 'Synergy Crown (Delight)', price: null, effect: 'xint', amount: 1.5, trigger: { kind: 'contains', hand: TWO_PAIR }, desc: '×1.5 Integrity if the hand contains a Two Pair' },
-    { id: 'crescent', name: 'Crescent Crown', price: 8, effect: 'int', amount: 3, trigger: { kind: 'card', suits: [3] }, desc: '+3 Integrity per scoring Moon card' },
-    { id: 'bloodrose', name: 'Bloodrose Crown', price: null, effect: 'int', amount: 3, trigger: { kind: 'card', suits: [0] }, desc: '+3 Integrity per scoring Rose card' },
-    { id: 'frost', name: 'Frost Crown', price: null, effect: 'int', amount: 3, trigger: { kind: 'card', suits: [2] }, desc: '+3 Integrity per scoring Snowflake card' },
-    { id: 'twin', name: 'Twin Crown', price: 5, effect: 'int', amount: 8, trigger: { kind: 'contains', hand: PAIR }, desc: '+8 Integrity if the hand contains a Pair' },
-    { id: 'acquaintances', name: 'Acquaintances', price: 4, effect: 'int', amount: 3, trigger: { kind: 'perInformant' }, desc: '+3 Integrity per Informant owned' },
-    { id: 'convergence', name: 'Convergence Crown', price: null, effect: 'int', amount: 4, trigger: { kind: 'card', ranks: EVEN }, desc: '+4 Integrity per scoring even card (2–10)' },
-    { id: 'cornered', name: 'Cornered Crown', price: null, effect: 'int', amount: 15, trigger: { kind: 'discards', min: 2 }, desc: '+15 Integrity with 2+ Discards left' },
-    { id: 'completeSet', name: 'Complete Set', price: null, effect: 'int', amount: 4, trigger: { kind: 'allscore' }, desc: '+4 Integrity if all 5 played cards score' },
-    { id: 'wonder', name: 'Wonder Crown', price: null, effect: 'chips', amount: 31, trigger: { kind: 'card', ranks: ODD }, desc: '+31 Chips per scoring A, 3, 5, 7 or 9' },
-    { id: 'mirror', name: 'Mirror Crown (beta)', price: null, effect: 'int', amount: 10, trigger: { kind: 'contains', hand: TWO_PAIR }, desc: '+10 Integrity if the hand contains a Two Pair' },
-    { id: 'coronation', name: 'Coronation (beta)', price: null, effect: 'xint', amount: 2, trigger: { kind: 'card', ranks: [12, 13] }, desc: '×2 Integrity per scoring King or Queen' },
+    { id: 'frost', name: 'Frost Crown', rarity: C, price: 5, desc: '+3 Integrity per scoring Snowflake card', fx: [{ kind: 'card', suits: [2], int: 3 }] },
+    { id: 'bloodrose', name: 'Bloodrose Crown', rarity: C, price: 5, desc: '+3 Integrity per scoring Rose card', fx: [{ kind: 'card', suits: [0], int: 3 }] },
+    { id: 'crescent', name: 'Crescent Crown', rarity: C, price: 5, desc: '+3 Integrity per scoring Moon card', fx: [{ kind: 'card', suits: [3], int: 3 }] },
+    { id: 'windswept', name: 'Windswept Crown', rarity: C, price: 5, desc: '+3 Integrity per scoring Feather card', fx: [{ kind: 'card', suits: [1], int: 3 }] },
+    { id: 'pair', name: 'Pair Crown', rarity: C, price: 3, desc: '+8 Integrity if the hand contains a Pair', fx: [{ kind: 'contains', hand: PAIR, int: 8 }] },
+    { id: 'twin', name: 'Twin Crown', rarity: C, price: 5, desc: '+8 Integrity if the hand contains a Pair', fx: [{ kind: 'contains', hand: PAIR, int: 8 }] },
+    { id: 'trio', name: 'Trio Crown', rarity: C, price: 4, desc: '+12 Integrity if the hand contains Three of a Kind', fx: [{ kind: 'contains', hand: THREE, int: 12 }] },
+    { id: 'mirror', name: 'Mirror Crown', rarity: C, price: 5, desc: '+10 Integrity if the hand contains a Two Pair', fx: [{ kind: 'contains', hand: TWO_PAIR, int: 10 }] },
+    { id: 'flow', name: 'Flow Crown', rarity: C, price: 4, desc: '+12 Integrity if the hand contains a Straight', fx: [{ kind: 'contains', hand: STRAIGHT, int: 12 }] },
+    { id: 'family', name: 'Family Crown', rarity: C, price: 4, desc: '+10 Integrity if the hand contains a Flush', fx: [{ kind: 'contains', hand: FLUSH, int: 10 }] },
+    { id: 'gemini', name: 'Gemini Crown', rarity: C, price: 3, desc: '+50 Chips if the hand contains a Pair', fx: [{ kind: 'contains', hand: PAIR, chips: 50 }] },
+    { id: 'triple', name: 'Triple Crown', rarity: C, price: 4, desc: '+80 Chips if the hand contains Three of a Kind', fx: [{ kind: 'contains', hand: THREE, chips: 80 }] },
+    { id: 'synergy', name: 'Synergy Crown', rarity: C, price: 4, desc: '+60 Chips if the hand contains a Two Pair', fx: [{ kind: 'contains', hand: TWO_PAIR, chips: 60 }] },
+    { id: 'consecutive', name: 'Consecutive Crown', rarity: C, price: 4, desc: '+60 Chips if the hand contains a Straight', fx: [{ kind: 'contains', hand: STRAIGHT, chips: 60 }] },
+    { id: 'lineage', name: 'Lineage Crown', rarity: C, price: 4, desc: '+60 Chips if the hand contains a Flush', fx: [{ kind: 'contains', hand: FLUSH, chips: 60 }] },
+    { id: 'rhythm', name: 'Rhythm Crown', rarity: C, price: 5, desc: '+15 Chips if the hand contains a Straight', fx: [{ kind: 'contains', hand: STRAIGHT, chips: 15 }] },
+    { id: 'radiatio', name: 'Radiatio', rarity: C, price: 3, desc: 'Every played card scores', fx: [{ kind: 'rule', rule: 'radiatio' }] },
+    { id: 'silverium', name: 'Silverium Insight', rarity: C, price: 6, desc: '+4 Insider Info at round end (no score effect)', fx: [] },
+    { id: 'frugality', name: 'Frugality', rarity: C, price: 5, desc: '+25 Chips per Discard left', fx: [{ kind: 'perDiscard', chips: 25 }] },
+    { id: 'chronicle', name: "Commoner's Chronicle", rarity: C, price: 5, desc: '+5 Insider Info for discarding 2+ Insignia cards at once (no score effect)', fx: [] },
+    { id: 'elite', name: 'Elite Privilege', rarity: C, price: 4, desc: '+30 Chips per scoring face card', fx: [{ kind: 'card', face: true, chips: 30 }] },
+    { id: 'debut', name: 'Grand Debut', rarity: C, price: 5, desc: '+6 Integrity per scoring face card', fx: [{ kind: 'card', face: true, int: 6 }] },
+    { id: 'cornered', name: 'Cornered Crown', rarity: C, price: 5, desc: '+15 Integrity with 2+ Discards left', fx: [{ kind: 'discards', min: 2, int: 15 }] },
+    { id: 'acquaintances', name: 'Acquaintances', rarity: C, price: 4, desc: '+3 Integrity per Informant owned', fx: [{ kind: 'perInformant', int: 3 }] },
+    { id: 'convergence', name: 'Convergence Crown', rarity: C, price: 4, desc: '+4 Integrity per scoring 2, 4, 6, 8 or 10', fx: [{ kind: 'card', ranks: EVEN, int: 4 }] },
+    { id: 'wonder', name: 'Wonder Crown', rarity: C, price: 4, desc: '+31 Chips per scoring A, 3, 5, 7 or 9', fx: [{ kind: 'card', ranks: ODD, chips: 31 }] },
+    { id: 'privileged', name: 'The Privileged', rarity: C, price: 4, desc: 'Hand size +1 (set Hand size below)', fx: [] },
+    { id: 'fastidious', name: 'The Fastidious', rarity: C, price: 4, desc: 'Discards +1 (set Discards below)', fx: [] },
+    { id: 'ouroboros', name: 'Ouroboros Crown', rarity: C, price: 4, desc: '+1 Discard per 2 Insignia cards played this round', fx: [] },
+    { id: 'doubleDealer', name: 'Double Dealer', rarity: C, price: 5, desc: '+0.1× Integrity each time you win in 1 Play', fx: [{ kind: 'counter', xint: 0.1, label: 'one-Play wins so far' }] },
+    { id: 'diversity', name: 'Diversity Set', rarity: C, price: 3, desc: '+60 Chips if 2+ scoring cards have different values', fx: [{ kind: 'diversity', chips: 60 }] },
+    { id: 'cajoling', name: 'Cajoling', rarity: C, price: 5, desc: '+50 Chips with a Straight that has 3 cards of one suit', fx: [{ kind: 'cajoling', chips: 50 }] },
+    { id: 'completeSet', name: 'Complete Set', rarity: C, price: 5, desc: '+4 Integrity if all 5 played cards score', fx: [{ kind: 'allscore', int: 4 }] },
+    { id: 'duality', name: 'Duality Crown', rarity: C, price: 4, desc: '+15 Integrity if exactly 2 played cards score', fx: [{ kind: 'scored', eq: 2, int: 15 }] },
+    { id: 'sacrificial', name: 'Sacrificial Crown', rarity: C, price: 3, desc: '+20 Chips per played card that does not score', fx: [{ kind: 'perUnscored', chips: 20 }] },
+    { id: 'heir', name: 'Heir Crown', rarity: C, price: 5, desc: '+3 Chips and +2 Integrity per scoring card with no Insignia', fx: [{ kind: 'card', plain: true, chips: 3, int: 2 }] },
+    { id: 'waxCollector', name: 'Wax Collector', rarity: R, price: 6, desc: '+0.1× Integrity per Wax Seal used', fx: [{ kind: 'counter', xint: 0.1, label: 'Wax Seals used' }] },
+    { id: 'clemency', name: 'Clemency', rarity: R, price: 7, desc: 'Flushes and Straights can be made with 4 cards', fx: [{ kind: 'rule', rule: 'clemency' }] },
+    { id: 'alliance', name: 'Alliance', rarity: R, price: 7, desc: 'Moon and Rose count as one suit, Snowflake and Feather as another', fx: [{ kind: 'rule', rule: 'alliance' }] },
+    { id: 'theDeal', name: 'The Deal', rarity: R, price: 7, desc: 'Hand size −1, Discards +3 (set them below)', fx: [] },
+    { id: 'betrayal', name: 'Betrayal', rarity: R, price: 6, desc: '+5 Chips per face card discarded', fx: [{ kind: 'counter', chips: 5, label: 'face cards discarded' }] },
+    { id: 'oddSupremacy', name: 'Odd Supremacy', rarity: R, price: 8, desc: 'Scoring A, 3, 5, 7, 9 trigger one extra time', fx: [{ kind: 'retrigger', ranks: ODD }] },
+    { id: 'evenSupremacy', name: 'Even Supremacy', rarity: R, price: 6, desc: 'Scoring 2, 4, 6, 8, 10 trigger one extra time', fx: [{ kind: 'retrigger', ranks: EVEN }] },
+    { id: 'leap', name: 'Leap of Faith', rarity: R, price: 7, desc: 'Straights can skip one rank between cards', fx: [{ kind: 'rule', rule: 'leap' }] },
+    { id: 'chaosCrown', name: 'Chaos Crown', rarity: R, price: 6, desc: '+25 Chips per Chaos card in deck', fx: [{ kind: 'counter', chips: 25, label: 'Chaos cards in deck' }] },
+    { id: 'benevolent', name: 'The Benevolent', rarity: R, price: 7, desc: 'Gains Integrity per card added to deck (enter its current bonus)', fx: [{ kind: 'counter', int: 1, label: 'current Integrity bonus' }] },
+    { id: 'chaosSummoner', name: 'Chaos Summoner', rarity: R, price: 6, desc: 'Adds a Chaos card to the deck each round', fx: [] },
+    { id: 'fortune', name: 'Fortune Crown', rarity: R, price: 5, desc: '25% chance to level up played hands', fx: [] },
+    { id: 'finalThroes', name: 'Final Throes', rarity: R, price: 6, desc: '×3 Integrity on the last Play of each round', fx: [{ kind: 'lastPlay', xint: 3 }] },
+    { id: 'quaffer', name: 'Professional Quaffer', rarity: R, price: 6, desc: '+1 Insider Info per Lager drunk (no score effect)', fx: [] },
+    { id: 'lurker', name: 'The Lurker', rarity: R, price: 7, desc: '+0.15× Integrity per 2 Insignia cards in deck', fx: [{ kind: 'counter', xint: 0.15, label: 'pairs of Insignia cards in deck' }] },
+    { id: 'devouring', name: 'Devouring Crown', rarity: R, price: 7, desc: 'Played cards lose Insignia effects; grows +0.1× Integrity', fx: [{ kind: 'rule', rule: 'devouring' }, { kind: 'counter', xint: 0.1, label: 'Insignias devoured' }] },
+    { id: 'goodwill', name: 'Goodwill Crown', rarity: R, price: 6, desc: 'Adds (level total × 2) Integrity (enter its current bonus)', fx: [{ kind: 'counter', int: 1, label: 'current Integrity bonus' }] },
+    { id: 'favoured', name: 'Favoured Crown', rarity: R, price: 7, desc: '+1 Two Pair level per 4 Two Pairs played (press + under Hand levels)', fx: [] },
+    { id: 'streak', name: 'Streak Crown', rarity: R, price: 4, desc: 'Insider Info for High Cards played in a row (no score effect)', fx: [] },
+    { id: 'higherEd', name: 'Higher Education', rarity: R, price: 5, desc: 'More Chips per level of the hand played (enter its current bonus)', fx: [{ kind: 'counter', chips: 1, label: 'current Chips bonus' }] },
+    { id: 'thief', name: 'Thief', rarity: R, price: 6, desc: '+20 Chips per destroyed card', fx: [{ kind: 'counter', chips: 20, label: 'cards destroyed' }] },
+    { id: 'assassin', name: 'Assassin', rarity: R, price: 6, desc: '+10 Integrity per card your deck is short of 52', fx: [{ kind: 'counter', int: 10, label: 'cards missing from deck' }] },
+    { id: 'speculator', name: 'Speculator', rarity: R, price: 6, desc: '+0.2× Integrity per Chance Insignia triggered', fx: [{ kind: 'counter', xint: 0.2, label: 'Chance triggers' }] },
+    { id: 'miser', name: 'Miser', rarity: R, price: 6, desc: 'Hand size +2, Plays −1 (set them below)', fx: [] },
+    { id: 'highStability', name: 'High Stability', rarity: R, price: 6, desc: '+10 Integrity if exactly 2 played cards don\'t score', fx: [{ kind: 'unscoredEq', eq: 2, int: 10 }] },
+    { id: 'familyTies', name: 'Family Ties', rarity: EP, price: 8, desc: '×2 Integrity if the hand contains a Flush', fx: [{ kind: 'contains', hand: FLUSH, xint: 2 }] },
+    { id: 'narrow', name: 'Straight and Narrow', rarity: EP, price: 8, desc: '×3 Integrity if the hand contains a Straight', fx: [{ kind: 'contains', hand: STRAIGHT, xint: 3 }] },
+    { id: 'ensemble', name: 'Ensemble', rarity: EP, price: 5, desc: 'All cards count as face cards', fx: [{ kind: 'rule', rule: 'ensemble' }] },
+    { id: 'encore', name: 'Encore', rarity: EP, price: 6, desc: 'Scoring face cards trigger one extra time', fx: [{ kind: 'retrigger', face: true }] },
+    { id: 'solitary', name: 'Solitary Crown', rarity: EP, price: 8, desc: '+4 Integrity per played card that does not score', fx: [{ kind: 'perUnscored', int: 4 }] },
+    { id: 'horned', name: 'Horned Crown', rarity: EP, price: 8, desc: 'High Card plays give scored cards a random Insignia', fx: [] },
+    { id: 'collector', name: 'Collector', rarity: EP, price: 8, desc: '+0.3× Integrity per different Insignia type in starting deck', fx: [{ kind: 'counter', xint: 0.3, label: 'Insignia types in deck' }] },
+    { id: 'austerity', name: 'Austerity', rarity: SU, price: 8, desc: '+0.3× Integrity each round ended with 3+ Discards left', fx: [{ kind: 'counter', xint: 0.3, label: 'rounds ended with 3+ Discards' }] },
+    { id: 'coronation', name: 'Coronation', rarity: SU, price: 8, desc: '×2 Integrity per scoring King or Queen', fx: [{ kind: 'card', ranks: [12, 13], xint: 2 }] },
+    { id: 'refreshing', name: 'Refreshing Approach', rarity: SU, price: 8, desc: '+20 Chips and +0.1× Integrity per shop reroll', fx: [{ kind: 'counter', chips: 20, xint: 0.1, label: 'shop rerolls' }] },
+    { id: 'spy', name: 'Spy', rarity: SU, price: 8, desc: '+0.3× Integrity per face card destroyed', fx: [{ kind: 'counter', xint: 0.3, label: 'face cards destroyed' }] },
   ];
   const INFORMANT_BY_ID = Object.fromEntries(INFORMANTS.map((i) => [i.id, i]));
 
+  // ---------- Preparing a context ----------
+
+  /*
+   * ctx: { hands, informants: [{def, count}], discardsLeft, playsLeft }
+   * Splits Informant effects once so scoring inside simulations is fast.
+   */
+  function prep(ctx) {
+    if (ctx._p) return ctx._p;
+    const p = { card: [], hand: [], retrig: [], rules: {} };
+    for (const entry of ctx.informants) {
+      const def = entry.def || entry;
+      const count = entry.count || 0;
+      for (const fx of def.fx || []) {
+        if (fx.kind === 'card') p.card.push(fx);
+        else if (fx.kind === 'retrigger') p.retrig.push(fx);
+        else if (fx.kind === 'rule') p.rules[fx.rule] = true;
+        else p.hand.push({ fx, count });
+      }
+    }
+    p.nInf = ctx.informants.length;
+    Object.defineProperty(ctx, '_p', { value: p, enumerable: false });
+    return p;
+  }
+
   // ---------- Hand evaluation ----------
 
-  // cards: array of {r, s}. Returns {type, scoring: [indices into cards]}.
-  function evaluate(cards) {
+  const isChaos = (c) => c.ins === 'chaos';
+  const isWild = (c) => c.ins === 'morph';
+
+  // Longest run of consecutive ranks (with optional 1-rank gaps). Returns indices or null.
+  function findStraight(cards, need, leap) {
+    const idxByRank = new Map();
+    cards.forEach((c, i) => {
+      if (isChaos(c)) return;
+      if (!idxByRank.has(c.r)) idxByRank.set(c.r, i);
+      if (c.r === 14 && !idxByRank.has(1)) idxByRank.set(1, i);
+    });
+    const ranks = [...idxByRank.keys()].sort((a, b) => a - b);
+    const maxGap = leap ? 2 : 1;
+    let best = null, run = [];
+    for (let i = 0; i < ranks.length; i++) {
+      if (run.length && ranks[i] - ranks[i - 1] <= maxGap) run.push(ranks[i]);
+      else run = [ranks[i]];
+      if (run.length >= need) {
+        const idx = run.slice(-5).map((r) => idxByRank.get(r));
+        if (new Set(idx).size >= need && (!best || idx.length >= best.length)) best = [...new Set(idx)];
+      }
+    }
+    return best;
+  }
+
+  function findFlush(cards, need, alliance) {
+    const group = (s) => (alliance ? (s === 0 || s === 3 ? 0 : 1) : s);
+    let best = null;
+    for (let g = 0; g < 4; g++) {
+      const idx = [];
+      cards.forEach((c, i) => { if (!isChaos(c) && (isWild(c) || group(c.s) === g)) idx.push(i); });
+      if (idx.length >= need && (!best || idx.length > best.length)) best = idx;
+    }
+    return best;
+  }
+
+  // cards: array of {r, s, ins}. Returns {type, scoring: [indices into cards]}.
+  function evaluate(cards, rules) {
+    rules = rules || {};
     const n = cards.length;
+    const need = rules.clemency ? 4 : 5;
     const byRank = new Map();
     for (let i = 0; i < n; i++) {
+      if (isChaos(cards[i])) continue;
       const r = cards[i].r;
       if (!byRank.has(r)) byRank.set(r, []);
       byRank.get(r).push(i);
     }
-    let isFlush = false, isStraight = false;
-    if (n === 5) {
-      const s0 = cards[0].s;
-      isFlush = cards.every((c) => c.s === s0);
-      if (byRank.size === 5) {
-        const rs = [...byRank.keys()].sort((a, b) => a - b);
-        if (rs[4] - rs[0] === 4) isStraight = true;
-        else if (rs[4] === 14 && rs[0] === 2 && rs[3] === 5) isStraight = true; // A-2-3-4-5
-      }
-    }
+    const chaosIdx = [];
+    for (let i = 0; i < n; i++) if (isChaos(cards[i])) chaosIdx.push(i);
+    const withChaos = (idx) => [...new Set(idx.concat(chaosIdx))].sort((a, b) => a - b);
     const all = [...Array(n).keys()];
-    if (isStraight && isFlush) return { type: STRAIGHT_FLUSH, scoring: all };
+    const out = (type, idx) => ({ type, scoring: rules.radiatio ? all : withChaos(idx) });
+
+    const fl = n >= need ? findFlush(cards, need, rules.alliance) : null;
+    const st = n >= need ? findStraight(cards, need, rules.leap) : null;
+    if (fl && st) return out(STRAIGHT_FLUSH, fl.concat(st));
     const groups = [...byRank.values()].sort((a, b) => b.length - a.length || cards[b[0]].r - cards[a[0]].r);
-    if (groups[0].length >= 4) return { type: QUADS, scoring: groups[0].slice(0, 4) };
-    if (groups[0].length === 3 && groups[1] && groups[1].length >= 2) return { type: FULL_HOUSE, scoring: all };
-    if (isFlush) return { type: FLUSH, scoring: all };
-    if (isStraight) return { type: STRAIGHT, scoring: all };
-    if (groups[0].length === 3) return { type: THREE, scoring: groups[0] };
-    if (groups[0].length === 2 && groups[1] && groups[1].length === 2) return { type: TWO_PAIR, scoring: groups[0].concat(groups[1]) };
-    if (groups[0].length === 2) return { type: PAIR, scoring: groups[0] };
-    return { type: HC, scoring: groups[0] ? [groups[0][0]] : [] };
+    const g0 = groups[0] || [], g1 = groups[1] || [];
+    if (g0.length >= 4) return out(QUADS, g0.slice(0, 4));
+    if (g0.length === 3 && g1.length >= 2) return out(FULL_HOUSE, g0.concat(g1.slice(0, 2)));
+    if (fl) return out(FLUSH, fl);
+    if (st) return out(STRAIGHT, st);
+    if (g0.length === 3) return out(THREE, g0);
+    if (g0.length === 2 && g1.length === 2) return out(TWO_PAIR, g0.concat(g1));
+    if (g0.length === 2) return out(PAIR, g0);
+    return out(HC, g0.length ? [g0[0]] : []);
   }
 
-  function cardMatches(card, t) {
-    if (t.suits && !t.suits.includes(card.s)) return false;
-    if (t.ranks && !t.ranks.includes(card.r)) return false;
+  function matches(card, f, rules) {
+    if (isChaos(card)) return false;
+    if (f.suits && !(isWild(card) || f.suits.includes(card.s))) return false;
+    if (f.ranks && !f.ranks.includes(card.r)) return false;
+    if (f.face && !(rules.ensemble || FACE.includes(card.r))) return false;
+    if (f.plain && (card.ins || card.emo)) return false;
     return true;
   }
 
   /*
-   * Score a play.
-   * played: cards played; held: cards left in hand.
-   * ctx: { hands: [{chips,int}], informants: [def,...] (in order), discardsLeft }
-   * Assumes the player orders played cards with ×Integrity cards last (best order).
+   * Score a play. played: cards played; held: cards left in hand.
+   * Order: hand base, then each scoring card (with retriggers) adds its Chips, Insignia, emotion and
+   * per-card Informant bonuses; card × effects apply after the adds (cards with × go last);
+   * held Lurk cards; then hand-level Informants top to bottom.
    */
   function scorePlay(played, held, ctx) {
-    const ev = evaluate(played);
+    const p = prep(ctx);
+    const rules = p.rules;
+    const ev = evaluate(played, rules);
     const base = ctx.hands[ev.type];
     let chips = base.chips;
     let int = base.int;
-    const cardInf = [], handInf = [];
-    for (const inf of ctx.informants) (inf.trigger.kind === 'card' ? cardInf : handInf).push(inf);
     const xs = [];
     for (const idx of ev.scoring) {
       const c = played[idx];
-      chips += cardValue(c.r);
-      const ins = INSIGNIAS[c.ins || ''];
-      if (ins) {
-        if (ins.chips) chips += ins.chips;
-        if (ins.int) int += ins.int;
-        if (ins.xint) xs.push(ins.xint);
-      }
-      for (const inf of cardInf) {
-        if (!cardMatches(c, inf.trigger)) continue;
-        if (inf.effect === 'chips') chips += inf.amount;
-        else if (inf.effect === 'int') int += inf.amount;
-        else xs.push(inf.amount);
+      let times = 1;
+      for (const rt of p.retrig) if (matches(c, rt, rules)) times++;
+      for (let t = 0; t < times; t++) {
+        if (!isChaos(c)) chips += cardValue(c.r);
+        if (!rules.devouring) {
+          const ins = INSIGNIAS[c.ins || ''];
+          if (ins) {
+            if (ins.chips) chips += ins.chips;
+            if (ins.int) int += ins.int;
+            if (ins.xint) xs.push(ins.xint);
+          }
+        }
+        const emo = EMOTIONS[c.emo || ''];
+        if (emo) {
+          if (emo.chips) chips += emo.chips;
+          if (emo.int) int += emo.int;
+          if (emo.xint) xs.push(emo.xint);
+        }
+        for (const fx of p.card) {
+          if (!matches(c, fx, rules)) continue;
+          if (fx.chips) chips += fx.chips;
+          if (fx.int) int += fx.int;
+          if (fx.xint) xs.push(fx.xint);
+        }
       }
     }
     for (const x of xs) int *= x;
-    for (const c of held) {
-      const ins = INSIGNIAS[c.ins || ''];
-      if (ins && ins.heldX) int *= ins.heldX;
+    if (!rules.devouring) {
+      for (const c of held) {
+        const ins = INSIGNIAS[c.ins || ''];
+        if (ins && ins.heldX) int *= ins.heldX;
+      }
     }
-    const contained = (h) => CONTAINS[h].includes(ev.type);
-    for (const inf of handInf) {
-      const t = inf.trigger;
+    const nScored = ev.scoring.length;
+    const nUnscored = played.length - nScored;
+    const contains = (h) => CONTAINS[h].includes(ev.type);
+    for (const { fx, count } of p.hand) {
       let times = 0;
-      if (t.kind === 'always') times = 1;
-      else if (t.kind === 'contains') times = contained(t.hand) ? 1 : 0;
-      else if (t.kind === 'discards') times = ctx.discardsLeft >= t.min ? 1 : 0;
-      else if (t.kind === 'allscore') times = played.length === 5 && ev.scoring.length === 5 ? 1 : 0;
-      else if (t.kind === 'perInformant') times = ctx.informants.length;
+      switch (fx.kind) {
+        case 'always': times = 1; break;
+        case 'contains': times = contains(fx.hand) ? 1 : 0; break;
+        case 'perDiscard': times = ctx.discardsLeft; break;
+        case 'discards': times = ctx.discardsLeft >= fx.min ? 1 : 0; break;
+        case 'perInformant': times = p.nInf; break;
+        case 'allscore': times = played.length === 5 && nScored === 5 ? 1 : 0; break;
+        case 'scored': times = nScored === fx.eq ? 1 : 0; break;
+        case 'unscoredEq': times = nUnscored === fx.eq ? 1 : 0; break;
+        case 'perUnscored': times = nUnscored; break;
+        case 'diversity': times = new Set(ev.scoring.map((i) => (isChaos(played[i]) ? 0 : cardValue(played[i].r)))).size >= 2 ? 1 : 0; break;
+        case 'cajoling': {
+          if (!contains(STRAIGHT)) break;
+          const bySuit = [0, 0, 0, 0];
+          for (const c of played) if (!isChaos(c)) bySuit[c.s]++;
+          times = Math.max(...bySuit) >= 3 ? 1 : 0;
+          break;
+        }
+        case 'lastPlay': times = ctx.playsLeft === 1 ? 1 : 0; break;
+        case 'counter': {
+          if (!count) break;
+          if (fx.chips) chips += fx.chips * count;
+          if (fx.int) int += fx.int * count;
+          if (fx.xint) int *= 1 + fx.xint * count;
+          continue;
+        }
+        default: times = 0;
+      }
       if (!times) continue;
-      if (inf.effect === 'chips') chips += inf.amount * times;
-      else if (inf.effect === 'int') int += inf.amount * times;
-      else int *= Math.pow(inf.amount, times);
+      if (fx.chips) chips += fx.chips * times;
+      if (fx.int) int += fx.int * times;
+      if (fx.xint) int *= Math.pow(fx.xint, times);
     }
     return { type: ev.type, scoring: ev.scoring, chips, int, score: Math.floor(chips * int) };
   }
@@ -192,7 +373,7 @@
     return out;
   }
 
-  // Best play from a hand. Returns {pick, rest, score, ...} or null for an empty hand.
+  // Best play from a hand. With keepTop, returns the best play of each hand type (best first).
   function bestPlay(hand, ctx, keepTop) {
     const n = hand.length;
     if (!n) return keepTop ? [] : null;
@@ -210,13 +391,11 @@
       if (keepTop) top.push({ pick: sub.pick, rest: sub.rest, ...res });
     }
     if (keepTop) {
-      // Best play of each hand type, best first.
       top.sort((a, b) => b.score - a.score || a.pick.length - b.pick.length);
       const seen = new Set(), uniq = [];
       for (const t of top) {
-        const key = t.type;
-        if (seen.has(key)) continue;
-        seen.add(key);
+        if (seen.has(t.type)) continue;
+        seen.add(t.type);
         uniq.push(t);
         if (uniq.length >= keepTop) break;
       }
@@ -279,7 +458,7 @@
    */
   function advise(state, opts) {
     opts = Object.assign({ sims1: 40, sims2: 400, finalists: 10, seed: 12345 }, opts || {});
-    const ctx = { hands: state.hands, informants: state.informants, discardsLeft: state.discardsLeft };
+    const ctx = { hands: state.hands, informants: state.informants, discardsLeft: state.discardsLeft, playsLeft: state.playsLeft };
     const hand = state.hand;
     const needed = state.needed > 0 ? state.needed : 0;
     const cap = (s) => (needed ? Math.min(s, needed) : s);
@@ -303,7 +482,7 @@
     }
 
     // Discard simulation.
-    const ctxAfter = { hands: state.hands, informants: state.informants, discardsLeft: state.discardsLeft - 1 };
+    const ctxAfter = { hands: state.hands, informants: state.informants, discardsLeft: state.discardsLeft - 1, playsLeft: state.playsLeft };
     const maxD = Math.min(state.maxDiscard || 5, hand.length, state.deck.length);
     const options = subsets(hand.length, 1, maxD).map((sub) => ({ discard: sub.pick, keep: sub.rest, n: 0, sum: 0, capSum: 0, wins: 0 }));
     const rand = rng(opts.seed);
@@ -369,7 +548,7 @@
   }
 
   const Engine = {
-    SUITS, SUIT_ICONS, RANKS, rankLabel, cardValue, HANDS, INSIGNIAS, INFORMANTS, INFORMANT_BY_ID,
+    SUITS, SUIT_ICONS, RANKS, rankLabel, cardValue, HANDS, INSIGNIAS, EMOTIONS, INFORMANTS, INFORMANT_BY_ID,
     HAND_TYPES: { HC, PAIR, TWO_PAIR, THREE, STRAIGHT, FLUSH, FULL_HOUSE, QUADS, STRAIGHT_FLUSH },
     evaluate, scorePlay, bestPlay, bestScore, advise, subsets, rng,
   };
