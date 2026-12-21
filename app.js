@@ -13,10 +13,10 @@
     { id: 'II', name: 'II · Public Parlour', rounds: 8, targets: TARGETS_II_IV },
     { id: 'III', name: 'III · Silent Corridor', rounds: 10, targets: TARGETS_II_IV },
     { id: 'IV', name: 'IV · Contender Lounge', rounds: 12, targets: TARGETS_II_IV },
-    { id: 'V', name: 'V · Round Table Hall (targets higher, type yours)', rounds: 12, targets: null },
-    { id: 'VI', name: 'VI · Velvet Chamber (type targets)', rounds: 12, targets: null },
-    { id: 'VII', name: 'VII · Candlelit Dais (type targets)', rounds: 12, targets: null },
-    { id: 'VIII', name: 'VIII · Scarlet Depths (type targets)', rounds: 12, targets: null },
+    { id: 'V', name: 'V · Round Table Hall', rounds: 12, targets: null },
+    { id: 'VI', name: 'VI · Velvet Chamber', rounds: 12, targets: null },
+    { id: 'VII', name: 'VII · Candlelit Dais', rounds: 12, targets: null },
+    { id: 'VIII', name: 'VIII · Scarlet Depths', rounds: 12, targets: null },
   ];
 
   const OPPONENTS = [
@@ -230,16 +230,34 @@
     }
   }
 
+  // Line icons for suits and Chaos (Lucide, see icons.js).
+  const SUIT_ICON_KEYS = ['rose', 'feather', 'snowflake', 'moon'];
+  function icon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'icon');
+    svg.innerHTML = (window.ICONS || {})[name] || '';
+    return svg;
+  }
+  const suitIcon = (s) => icon(SUIT_ICON_KEYS[s]);
+
   function cardFace(c, extraClass, chaos) {
     if (chaos || c.ins === 'chaos') {
-      return el('span', { class: 'card chaos' + (extraClass ? ' ' + extraClass : ''), title: 'Chaos card' }, el('span', { class: 'rank' }, '✦'), el('span', { class: 'suit' }, 'Chaos'));
+      return el('span', { class: 'card chaos' + (c.emo ? ' has-ins' : '') + (extraClass ? ' ' + extraClass : ''), title: 'Chaos card', role: 'img', 'aria-label': 'Chaos card' },
+        icon('chaos'), el('span', { class: 'label' }, 'Chaos'));
     }
-    return el('span', { class: 'card suit-' + c.s + (c.ins === 'morph' ? ' wild' : '') + (extraClass ? ' ' + extraClass : '') },
+    const enhanced = c.ins || c.emo;
+    return el('span', { class: 'card suit-' + c.s + (c.ins === 'morph' ? ' wild' : '') + (enhanced ? ' has-ins' : '') + (extraClass ? ' ' + extraClass : ''), role: 'img', 'aria-label': cardText(c) },
       el('span', { class: 'rank' }, E.rankLabel(c.r)),
-      el('span', { class: 'suit' }, E.SUIT_ICONS[c.s]));
+      suitIcon(c.s));
   }
 
-  function cardText(c) { return E.rankLabel(c.r) + E.SUIT_ICONS[c.s]; }
+  function cardText(c) { return c.ins === 'chaos' ? 'Chaos card' : E.rankLabel(c.r) + ' of ' + E.SUITS[c.s]; }
 
   // ---------- Rendering: inputs ----------
 
@@ -273,13 +291,13 @@
     if (!state.hand.length) box.append(el('p', { class: 'muted' }, 'No cards yet.'));
     state.hand.forEach((c, i) => {
       const sel = el('select', { 'aria-label': 'Insignia for ' + cardText(c), onchange: (e) => { setCardMod(c, 'ins', e.target.value); changed(); } },
-        Object.entries(E.INSIGNIAS).map(([k, v]) => el('option', { value: k }, v.name)));
+        Object.entries(E.INSIGNIAS).map(([k, v]) => el('option', { value: k }, k ? v.name : 'Insignia')));
       sel.value = c.ins || '';
       const emo = el('select', { 'aria-label': 'Emotion for ' + cardText(c), onchange: (e) => { setCardMod(c, 'emo', e.target.value); changed(); } },
-        Object.entries(E.EMOTIONS).map(([k, v]) => el('option', { value: k }, v.name)));
+        Object.entries(E.EMOTIONS).map(([k, v]) => el('option', { value: k }, k ? v.name : 'Emotion')));
       emo.value = c.emo || '';
       box.append(el('div', { class: 'hand-card' },
-        cardFace(c, c.ins || c.emo ? 'has-ins' : '', c.ins === 'chaos'),
+        cardFace(c, '', c.ins === 'chaos'),
         sel, emo,
         el('button', { class: 'x', title: 'Remove', 'aria-label': 'Remove ' + cardText(c), onclick: () => { state.hand.splice(i, 1); changed(); } }, '×')));
     });
@@ -289,7 +307,7 @@
     const box = $('picker');
     box.replaceChildren();
     for (const s of SUIT_ORDER) {
-      const row = el('div', { class: 'picker-row' }, el('span', { class: 'suit-name suit-' + s }, E.SUIT_ICONS[s] + ' ' + E.SUITS[s]));
+      const row = el('div', { class: 'picker-row' }, el('span', { class: 'suit-name suit-' + s }, suitIcon(s), E.SUITS[s]));
       for (const r of E.RANKS.slice().reverse()) {
         const k = key(r, s);
         const comp = state.deckComp[k] || 0;
@@ -313,13 +331,13 @@
       box.append(row);
     }
     const nChaos = state.chaosCards.length;
-    const chaosRow = el('div', { class: 'picker-row' }, el('span', { class: 'suit-name chaos-name' }, '✦ Chaos'),
+    const chaosRow = el('div', { class: 'picker-row' }, el('span', { class: 'suit-name chaos-name' }, icon('chaos'), 'Chaos'),
       el('button', {
         class: 'pick chaos-pick' + (chaosInHand() ? ' in-hand' : '') + (nChaos === 0 && state.pickMode !== 'edit' ? ' absent' : ''),
         title: `Chaos cards: ${chaosLeft()} in draw pile, ${chaosInHand()} in hand, ${state.chaosGone} gone, ${nChaos} in deck`,
         onclick: (e) => pickChaos(e.shiftKey ? -1 : 1),
         oncontextmenu: (e) => { e.preventDefault(); pickChaos(-1); },
-      }, '✦ ' + chaosLeft() + '/' + nChaos),
+      }, icon('chaos'), chaosLeft() + '/' + nChaos),
       el('span', { class: 'muted small chaos-hint' }, state.pickMode === 'edit' ? 'Tap to add a Chaos card to your deck (e.g. from Chaos Summoner).' : 'Tap when you draw a Chaos card.'));
     box.append(chaosRow);
     const pile = drawPile().length;

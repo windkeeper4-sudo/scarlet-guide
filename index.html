@@ -3,16 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#170d10">
+  <meta name="theme-color" content="#110c0d">
   <meta name="color-scheme" content="dark">
   <title>Scarlet Gambit Advisor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&display=swap">
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8C%B9%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2213%22 fill=%22%23c8323f%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%228%22 fill=%22none%22 stroke=%22%23f4ede3%22 stroke-opacity=%22.5%22 stroke-width=%221.5%22/%3E%3C/svg%3E">
 </head>
 <body>
   <header>
-    <h1>Scarlet Gambit Advisor</h1>
-    <p class="sub">Pick your hand and your items. It tells you the best play, or which cards to discard.</p>
+    <div class="header-inner">
+      <h1>Scarlet Gambit Advisor</h1>
+      <p class="sub">Enter your hand and what you own to see the best play, the best discard and what to buy at Table Service</p>
+    </div>
   </header>
 
   <main>
@@ -50,7 +55,7 @@
     <section class="panel" id="hand-panel">
       <h2>Your hand <span id="handCount" class="muted"></span></h2>
       <div id="hand" class="hand"></div>
-      <p class="hint">Tap cards below to add them. Use the dropdowns on a card to set its Insignia and emotion (Fear, Cunning, Delight).</p>
+      <p class="hint">Tap cards below to add them, then set each card’s Insignia and emotion with its two menus.</p>
       <div class="row picker-modes" role="radiogroup" aria-label="What tapping a card does">
         <label><input type="radio" name="pickMode" value="hand" checked> Add to hand</label>
         <label><input type="radio" name="pickMode" value="gone"> Mark as already played or discarded</label>
@@ -176,6 +181,7 @@
     <p>Fan-made helper. Numbers come from community guides and may not match every game patch. Discard odds are estimated by simulating thousands of redraws from your remaining deck.</p>
   </footer>
 
+  <script src="icons.js"></script>
   <script src="engine.js"></script>
   <script src="app.js"></script>
 </body>
