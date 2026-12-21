@@ -2,9 +2,13 @@
 importScripts('engine.js');
 
 self.onmessage = (e) => {
-  const { id, state, opts } = e.data;
+  const { id, type, state, opts } = e.data;
   try {
-    const result = self.Engine.advise(state, opts);
+    const E = self.Engine;
+    let result;
+    if (type === 'shop') result = E.shopAdvise(state, opts);
+    else if (type === 'seal') result = E.chooseSealTargets(E.SEAL_BY_ID[state.sealId], state.deck, state.build, state.base, 40, 99);
+    else result = E.advise(state, opts);
     self.postMessage({ id, result });
   } catch (err) {
     self.postMessage({ id, error: String(err && err.message ? err.message : err) });

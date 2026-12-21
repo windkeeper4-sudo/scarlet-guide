@@ -64,7 +64,8 @@
   function defaultState() {
     return {
       lounge: 'I', roundNo: 1, target: 120, scored: 0, playsLeft: 4, discardsLeft: 4,
-      hand: [], gone: {}, deckComp: deckPreset('standard'),
+      hand: [], gone: {}, goneMods: [], deckComp: deckPreset('standard'), deckMods: [],
+      money: 15, offers: [], heldSeals: [],
       informants: [], levels: defaultLevels(),
       opponent: 'red', handSize: 8, playsPerRound: 4, discardsPerRound: 4, maxDiscard: 5,
       pickMode: 'hand',
@@ -88,6 +89,7 @@
       }
       return e;
     }).filter((e) => e.custom || E.INFORMANT_BY_ID[e.id]);
+    st.deckMods = st.deckMods || []; st.goneMods = st.goneMods || []; st.offers = st.offers || []; st.heldSeals = st.heldSeals || [];
     for (const c of st.hand || []) {
       if (c.ins && !E.INSIGNIAS[c.ins]) c.ins = c.ins === 'seize50' ? '' : '';
       if (!c.emo) c.emo = '';
@@ -124,13 +126,54 @@
     const k = key(r, s);
     return (state.deckComp[k] || 0) - (state.gone[k] || 0) - handCount(r, s);
   }
+  const isMod = (c) => !!(c.ins || c.emo);
+  const sameMod = (a, b) => (a.ins || '') === (b.ins || '') && (a.emo || '') === (b.emo || '');
+  function modsFor(r, s) { return state.deckMods.filter((m) => m.r === r && m.s === s); }
+
+  // Enhanced copies of (r, s) still in the draw pile.
+  function pileMods(r, s) {
+    const left = modsFor(r, s).slice();
+    const used = state.hand.filter((c) => c.r === r && c.s === s && isMod(c)).concat(state.goneMods.filter((c) => c.r === r && c.s === s));
+    for (const u of used) { const i = left.findIndex((m) => sameMod(m, u)); if (i >= 0) left.splice(i, 1); }
+    return left;
+  }
+
   function drawPile() {
     const pile = [];
     for (const r of E.RANKS) for (let s = 0; s < 4; s++) {
       const n = available(r, s);
-      for (let i = 0; i < n; i++) pile.push({ r, s });
+      if (n <= 0) continue;
+      const mods = pileMods(r, s).slice(0, n);
+      for (const m of mods) pile.push({ r, s, ins: m.ins || '', emo: m.emo || '' });
+      for (let i = mods.length; i < n; i++) pile.push({ r, s, ins: '', emo: '' });
     }
     return pile;
+  }
+
+  // Whole deck as it is at the start of a round (for the shop advisor).
+  function fullDeck() {
+    const deck = [];
+    for (const r of E.RANKS) for (let s = 0; s < 4; s++) {
+      const n = state.deckComp[key(r, s)] || 0;
+      const mods = modsFor(r, s).slice(0, n);
+      for (const m of mods) deck.push({ r, s, ins: m.ins || '', emo: m.emo || '' });
+      for (let i = mods.length; i < n; i++) deck.push({ r, s, ins: '', emo: '' });
+    }
+    return deck;
+  }
+
+  // Keep deckMods in step when a card's Insignia or emotion is changed by hand.
+  function setCardMod(c, field, value) {
+    const before = { ins: c.ins || '', emo: c.emo || '' };
+    c[field] = value;
+    const mods = state.deckMods;
+    const i = mods.findIndex((m) => m.r === c.r && m.s === c.s && sameMod(m, before));
+    if (i >= 0) {
+      if (isMod(c)) mods[i] = { r: c.r, s: c.s, ins: c.ins || '', emo: c.emo || '' };
+      else mods.splice(i, 1);
+    } else if (isMod(c)) {
+      mods.push({ r: c.r, s: c.s, ins: c.ins || '', emo: c.emo || '' });
+    }
   }
 
   function cardFace(c, extraClass, chaos) {
@@ -167,10 +210,10 @@
     $('handCount').textContent = '(' + state.hand.length + ' of ' + state.handSize + ')';
     if (!state.hand.length) box.append(el('p', { class: 'muted' }, 'No cards yet.'));
     state.hand.forEach((c, i) => {
-      const sel = el('select', { 'aria-label': 'Insignia for ' + cardText(c), onchange: (e) => { c.ins = e.target.value; changed(); } },
+      const sel = el('select', { 'aria-label': 'Insignia for ' + cardText(c), onchange: (e) => { setCardMod(c, 'ins', e.target.value); changed(); } },
         Object.entries(E.INSIGNIAS).map(([k, v]) => el('option', { value: k }, v.name)));
       sel.value = c.ins || '';
-      const emo = el('select', { 'aria-label': 'Emotion for ' + cardText(c), onchange: (e) => { c.emo = e.target.value; changed(); } },
+      const emo = el('select', { 'aria-label': 'Emotion for ' + cardText(c), onchange: (e) => { setCardMod(c, 'emo', e.target.value); changed(); } },
         Object.entries(E.EMOTIONS).map(([k, v]) => el('option', { value: k }, v.name)));
       emo.value = c.emo || '';
       box.append(el('div', { class: 'hand-card' },
@@ -195,6 +238,7 @@
         if (comp === 0) cls.push('absent');
         if (inHand) cls.push('in-hand');
         if (gone && av <= 0 && !inHand) cls.push('gone');
+        if (modsFor(r, s).length) cls.push('enhanced');
         const badge = comp > 1 || state.pickMode === 'edit' ? el('sup', {}, String(Math.max(av, 0)) + '/' + comp) : null;
         const btn = el('button', {
           class: cls.join(' '),
@@ -233,7 +277,10 @@
       } else {
         if (state.hand.length >= 12) return;
         if (available(r, s) <= 0) state.deckComp[k] = (state.deckComp[k] || 0) + 1; // a card the deck didn't list (e.g. a suit seal)
-        state.hand.push({ r, s, ins: '', emo: '' });
+        // If every copy left in the draw pile is enhanced, the drawn card must be one of them.
+        const mods = pileMods(r, s);
+        const m = mods.length && mods.length >= available(r, s) ? mods[0] : null;
+        state.hand.push({ r, s, ins: m ? m.ins || '' : '', emo: m ? m.emo || '' : '' });
       }
     }
     changed();
@@ -315,13 +362,13 @@
     });
   }
 
-  function levelUp(h, d) {
+  function levelUp(h, d, silent) {
     const lv = state.levels[h];
     if (d < 0 && lv.lvl <= 1) return;
     lv.lvl += d;
     lv.chips = Math.max(0, lv.chips + d * lv.step[0]);
     lv.int = Math.max(0, lv.int + d * lv.step[1]);
-    changed();
+    if (!silent) changed();
   }
 
   function renderSettings() {
@@ -380,7 +427,7 @@
     };
     if (worker) {
       pending.set(id, done);
-      worker.postMessage({ id, state: es, opts: {} });
+      worker.postMessage({ id, type: 'advise', state: es, opts: {} });
     } else {
       setTimeout(() => {
         try { done({ result: E.advise(es, {}) }); } catch (err) { done({ error: err.message }); }
@@ -471,7 +518,11 @@
     const set = new Set(idxs);
     const removed = state.hand.filter((_, i) => set.has(i));
     state.hand = state.hand.filter((_, i) => !set.has(i));
-    for (const c of removed) { const k = key(c.r, c.s); state.gone[k] = (state.gone[k] || 0) + 1; }
+    for (const c of removed) {
+      const k = key(c.r, c.s);
+      state.gone[k] = (state.gone[k] || 0) + 1;
+      if (isMod(c)) state.goneMods.push({ r: c.r, s: c.s, ins: c.ins || '', emo: c.emo || '' });
+    }
   }
 
   function applyPlay(p) {
@@ -495,12 +546,218 @@
     setTimeout(() => n.remove(), 2600);
   }
 
+
+  // ---------- Table Service (shop) ----------
+
+  let jobId = 0;
+  function callWorker(type, payload, opts) {
+    return new Promise((resolve, reject) => {
+      const finish = (data) => (data.error ? reject(new Error(data.error)) : resolve(data.result));
+      if (worker) {
+        const id = 'job-' + (++jobId);
+        pending.set(id, finish);
+        worker.postMessage({ id, type, state: payload, opts: opts || {} });
+      } else {
+        setTimeout(() => {
+          try {
+            let result;
+            if (type === 'shop') result = E.shopAdvise(payload, opts);
+            else result = E.chooseSealTargets(E.SEAL_BY_ID[payload.sealId], payload.deck, payload.build, payload.base, 40, 99);
+            resolve(result);
+          } catch (err) { reject(err); }
+        }, 10);
+      }
+    });
+  }
+
+  function engineBuild() {
+    return {
+      hands: state.levels.map((l) => ({ chips: l.chips, int: l.int, step: l.step.slice() })),
+      informants: state.informants.map((e, i) => ({ def: informantDef(e), count: e.custom ? 1 : (e.count || 0), key: 'own-' + i })).filter((x) => x.def),
+    };
+  }
+  const baseParams = () => ({ handSize: state.handSize, discards: state.discardsPerRound, plays: state.playsPerRound });
+
+  function offerName(o) {
+    if (o.kind === 'informant') return (E.INFORMANT_BY_ID[o.id] || {}).name || o.id;
+    if (o.kind === 'seal') return (E.SEAL_BY_ID[o.id] || {}).name || o.id;
+    return E.HANDS[o.hand].lager + ' Lager';
+  }
+  function offerDesc(o) {
+    if (o.kind === 'informant') return (E.INFORMANT_BY_ID[o.id] || {}).desc || '';
+    if (o.kind === 'seal') return (E.SEAL_BY_ID[o.id] || {}).desc || '';
+    const lv = state.levels[o.hand];
+    return `${E.HANDS[o.hand].name} +${lv.step[0]} Chips / +${lv.step[1]} Integrity`;
+  }
+  const KIND_LABEL = { informant: 'Informant', seal: 'Wax Seal', lager: 'Lager' };
+
+  function renderShop() {
+    $('money').value = state.money;
+    const sel = $('addOffer');
+    if (!sel.options.length) {
+      for (const rar of ['Common', 'Rare', 'Epic', 'Supreme']) {
+        const g = el('optgroup', { label: 'Informants: ' + rar });
+        for (const inf of E.INFORMANTS.filter((i) => i.rarity === rar).sort((a, b) => a.name.localeCompare(b.name))) g.append(el('option', { value: 'informant:' + inf.id }, inf.name + ': ' + inf.desc));
+        sel.append(g);
+      }
+      const gs = el('optgroup', { label: 'Wax Seals' });
+      for (const w of E.SEALS) gs.append(el('option', { value: 'seal:' + w.id }, w.name + ': ' + w.desc));
+      sel.append(gs);
+      const gl = el('optgroup', { label: 'Lagers' });
+      E.HANDS.forEach((h, i) => gl.append(el('option', { value: 'lager:' + i }, h.lager + ' Lager (' + h.name + ')')));
+      sel.append(gl);
+    }
+    const held = $('addHeld');
+    if (!held.options.length) for (const w of E.SEALS) held.append(el('option', { value: w.id }, w.name + ': ' + w.desc));
+
+    const list = $('offers');
+    list.replaceChildren();
+    if (!state.offers.length) list.append(el('li', { class: 'muted' }, 'Nothing added yet.'));
+    state.offers.forEach((o, i) => {
+      list.append(el('li', {},
+        el('div', {}, el('span', { class: 'kind' }, KIND_LABEL[o.kind]), el('strong', {}, offerName(o)), el('span', { class: 'muted small' }, ' ' + offerDesc(o))),
+        el('div', { class: 'inf-btns' },
+          el('input', { class: 'price', type: 'number', min: 0, value: o.price, 'aria-label': 'Price of ' + offerName(o), title: 'Price in Insider Info', onchange: (e) => { o.price = Math.max(0, +e.target.value || 0); changed(); } }),
+          el('button', { class: 'mini', 'aria-label': 'Remove ' + offerName(o), onclick: () => { state.offers.splice(i, 1); changed(); } }, '×'))));
+    });
+
+    const hl = $('held');
+    hl.replaceChildren();
+    if (!state.heldSeals.length) hl.append(el('li', { class: 'muted' }, 'None.'));
+    state.heldSeals.forEach((id, i) => {
+      const w = E.SEAL_BY_ID[id];
+      if (!w) return;
+      hl.append(el('li', {},
+        el('div', {}, el('strong', {}, w.name), el('span', { class: 'muted small' }, ' ' + w.desc)),
+        el('div', { class: 'inf-btns' },
+          w.apply.money ? el('span', { class: 'muted small' }, 'money only') : el('button', { class: 'mini wide', onclick: () => suggestHeld(i) }, 'Where should I use it?'),
+          el('button', { class: 'mini', 'aria-label': 'Remove ' + w.name, onclick: () => { state.heldSeals.splice(i, 1); $('heldResult').replaceChildren(); changed(); } }, '×'))));
+    });
+  }
+
+  function renderDeckMods() {
+    const ul = $('deckMods');
+    ul.replaceChildren();
+    if (!state.deckMods.length) { ul.append(el('li', { class: 'muted' }, 'None yet.')); return; }
+    state.deckMods.forEach((m, i) => {
+      const parts = [m.ins ? E.INSIGNIAS[m.ins] && E.INSIGNIAS[m.ins].name : '', m.emo ? E.EMOTIONS[m.emo] && E.EMOTIONS[m.emo].name : ''].filter(Boolean).join(' + ');
+      ul.append(el('li', {}, el('span', {}, cardFace(m, 'small-card'), ' ', parts),
+        el('button', { class: 'mini', 'aria-label': 'Remove enhancement', onclick: () => { state.deckMods.splice(i, 1); changed(); } }, '×')));
+    });
+  }
+
+  function cardsInline(cards) { return el('span', { class: 'cards-row' }, cards.map((c) => cardFace(c))); }
+
+  function sealActionText(seal, targets) {
+    if (seal.apply.money) return [`Use ${seal.name} right away for extra Insider Info.`];
+    if (!targets.length) return [`No card gains from ${seal.name} with your current build, so skip it.`];
+    const verb = seal.apply.destroy ? 'destroy' : seal.apply.duplicate ? 'duplicate'
+      : seal.apply.suit !== undefined ? 'turn into ' + E.SUITS[seal.apply.suit] + ':' : 'use it on';
+    return [`${seal.name}: ${verb} `, cardsInline(targets)];
+  }
+
+  // Applies a seal to the saved deck.
+  function applySealToDeck(seal, targets) {
+    const a = seal.apply;
+    for (const t of targets) {
+      const k = key(t.r, t.s);
+      const mi = isMod(t) ? state.deckMods.findIndex((m) => m.r === t.r && m.s === t.s && sameMod(m, t)) : -1;
+      if (a.destroy) {
+        state.deckComp[k] = Math.max(0, (state.deckComp[k] || 0) - 1);
+        if (mi >= 0) state.deckMods.splice(mi, 1);
+      } else if (a.duplicate) {
+        state.deckComp[k] = (state.deckComp[k] || 0) + 1;
+        if (isMod(t)) state.deckMods.push({ r: t.r, s: t.s, ins: t.ins || '', emo: t.emo || '' });
+      } else if (a.suit !== undefined) {
+        state.deckComp[k] = Math.max(0, (state.deckComp[k] || 0) - 1);
+        const k2 = key(t.r, a.suit);
+        state.deckComp[k2] = (state.deckComp[k2] || 0) + 1;
+        if (mi >= 0) state.deckMods[mi].s = a.suit;
+      } else {
+        const next = { r: t.r, s: t.s, ins: a.ins || t.ins || '', emo: a.emo || t.emo || '' };
+        if (mi >= 0) state.deckMods[mi] = next; else state.deckMods.push(next);
+      }
+    }
+    const wc = state.informants.find((e) => e.id === 'waxCollector');
+    if (wc) wc.count = (wc.count || 0) + 1;
+  }
+
+  async function runShop() {
+    const box = $('shopResult');
+    if (!state.offers.length) { box.replaceChildren(el('p', { class: 'muted' }, 'Add the items on offer first.')); return; }
+    box.replaceChildren(el('p', { class: 'muted' }, 'Trying every purchase… this takes a few seconds.'));
+    const offers = state.offers.map((o) => (o.kind === 'informant' ? { kind: 'informant', def: E.INFORMANT_BY_ID[o.id], price: o.price }
+      : o.kind === 'seal' ? { kind: 'seal', seal: E.SEAL_BY_ID[o.id], price: o.price } : { kind: 'lager', hand: o.hand, price: o.price }));
+    const payload = Object.assign({ deck: fullDeck(), build: engineBuild(), offers, money: state.money, maxInf: maxInformants() }, baseParams());
+    let res;
+    try { res = await callWorker('shop', payload); } catch (err) { box.replaceChildren(el('p', { class: 'warn' }, 'Something went wrong: ' + err.message)); return; }
+    const snapshot = state.offers.slice();
+    box.replaceChildren();
+    box.append(el('p', {}, 'Your average best hand right now: ', el('strong', {}, fmt(res.baseValue)), ' points.'));
+    const useful = res.plans.filter((p) => p.gain > 0.5 || p.moneyBonus > 0);
+    if (!useful.length) { box.append(el('p', {}, 'Nothing here improves your hands enough to be worth it. Save your Insider Info.')); }
+    useful.forEach((p, n) => {
+      const items = p.actions.map((a) => {
+        const o = snapshot[a.offer];
+        if (a.kind === 'lager') return el('li', {}, `Buy ${offerName(o)} (${E.HANDS[o.hand].name} level up)`);
+        if (a.kind === 'informant') {
+          const rep = a.replaces && a.replaces.startsWith('own-') ? informantDef(state.informants[+a.replaces.slice(4)]) : null;
+          return el('li', {}, `Buy ${offerName(o)}`, rep ? ` and sell ${rep.name} to make room` : '');
+        }
+        return el('li', {}, ...sealActionText(E.SEAL_BY_ID[o.id], a.targets));
+      });
+      const pct = res.baseValue ? Math.round((p.gain / res.baseValue) * 100) : 0;
+      box.append(el('div', { class: 'plan' + (n === 0 ? ' best' : '') },
+        el('div', {}, el('strong', {}, n === 0 ? 'Best buy' : 'Option ' + (n + 1)), ` · costs ${p.cost}, leaves ${state.money - p.cost + (p.moneyBonus || 0)} Insider Info`),
+        el('ul', {}, items),
+        el('div', {}, 'Average best hand: ', el('strong', {}, fmt(p.value)), ` (+${fmt(p.gain)}, +${pct}%)`, p.moneyBonus ? ` · Data Leak adds about ${p.moneyBonus} Insider Info` : ''),
+        el('div', { class: 'row' }, el('button', { class: n === 0 ? '' : 'secondary', onclick: () => buyPlan(p, snapshot) }, 'I bought this'))));
+    });
+    box.append(el('p', { class: 'hint' }, 'Remember that every 5 Insider Info you keep pays 1 more at the end of the next round (up to 5). A small gain may not be worth breaking a multiple of 5.'));
+  }
+
+  function buyPlan(p, snapshot) {
+    const removeIdx = [];
+    for (const a of p.actions) {
+      const o = snapshot[a.offer];
+      if (a.kind === 'lager') levelUp(o.hand, 1, true);
+      else if (a.kind === 'informant') {
+        if (a.replaces && a.replaces.startsWith('own-')) removeIdx.push(+a.replaces.slice(4));
+        state.informants.push({ id: o.id, count: 0 });
+      } else if (a.kind === 'seal') {
+        const seal = E.SEAL_BY_ID[o.id];
+        if (!seal.apply.money) applySealToDeck(seal, a.targets);
+      }
+    }
+    state.informants = idealOrder(state.informants.filter((_, i) => !removeIdx.includes(i)));
+    state.money = Math.max(0, state.money - p.cost + (p.moneyBonus || 0));
+    const bought = new Set(p.offers.map((i) => snapshot[i]));
+    state.offers = state.offers.filter((o) => !bought.has(o));
+    $('shopResult').replaceChildren(el('p', {}, 'Done. Your Informants, hand levels and deck are updated.'));
+    changed();
+  }
+
+  async function suggestHeld(i) {
+    const id = state.heldSeals[i];
+    const seal = E.SEAL_BY_ID[id];
+    const box = $('heldResult');
+    box.replaceChildren(el('p', { class: 'muted' }, 'Testing every card…'));
+    let res;
+    try { res = await callWorker('seal', { sealId: id, deck: fullDeck(), build: engineBuild(), base: baseParams() }); } catch (err) { box.replaceChildren(el('p', { class: 'warn' }, err.message)); return; }
+    box.replaceChildren();
+    if (!res.targets.length) { box.append(el('p', {}, `No card gains from ${seal.name} with your current build. Hold it for now.`)); return; }
+    box.append(el('div', { class: 'plan best' },
+      el('div', {}, ...sealActionText(seal, res.targets)),
+      el('p', { class: 'hint' }, 'Average gain for hands holding each card: ' + res.gains.map((g) => '+' + fmt(g)).join(', ') + ' points.'),
+      el('div', { class: 'row' }, el('button', { onclick: () => { applySealToDeck(seal, res.targets); state.heldSeals.splice(i, 1); box.replaceChildren(el('p', {}, 'Applied to your deck.')); changed(); } }, 'I used it there'))));
+  }
+
   // ---------- Wiring ----------
 
   let timer = null;
   function changed() {
     save();
-    renderRound(); renderHand(); renderPicker(); renderInformants(); renderLevels(); renderSettings();
+    renderRound(); renderHand(); renderPicker(); renderInformants(); renderLevels(); renderSettings(); renderShop(); renderDeckMods();
     clearTimeout(timer);
     timer = setTimeout(runAdvice, 250);
   }
@@ -539,7 +796,7 @@
     state.playsLeft = state.playsPerRound;
     state.discardsLeft = state.discardsPerRound;
     state.hand = [];
-    state.gone = {};
+    state.gone = {}; state.goneMods = [];
     changed();
     flash('New round: deck reshuffled. Add your new hand.');
   });
@@ -565,6 +822,21 @@
     changed();
   });
 
+  $('money').addEventListener('change', (e) => { state.money = Math.max(0, Math.floor(+e.target.value || 0)); changed(); });
+  $('addOfferBtn').addEventListener('click', () => {
+    const [kind, id] = $('addOffer').value.split(':');
+    if (kind === 'informant') state.offers.push({ kind, id, price: E.INFORMANT_BY_ID[id].price || 5 });
+    else if (kind === 'seal') state.offers.push({ kind, id, price: E.SEAL_BY_ID[id].price });
+    else state.offers.push({ kind: 'lager', hand: +id, price: 3 });
+    changed();
+  });
+  $('clearOffers').addEventListener('click', () => { state.offers = []; $('shopResult').replaceChildren(); changed(); });
+  $('shopGo').addEventListener('click', runShop);
+  $('addHeldBtn').addEventListener('click', () => {
+    if (state.heldSeals.length >= 2) { flash('You can only hold 2 Wax Seals.'); return; }
+    state.heldSeals.push($('addHeld').value); changed();
+  });
+
   $('opponent').addEventListener('change', (e) => {
     state.opponent = e.target.value;
     const o = opponent();
@@ -572,12 +844,13 @@
     state.playsPerRound = o.plays;
     state.discardsPerRound = o.discards;
     state.deckComp = deckPreset(o.deck);
-    state.gone = {};
+    state.deckMods = [];
+    state.gone = {}; state.goneMods = [];
     state.hand = [];
     state.playsLeft = Math.min(state.playsLeft, o.plays);
     changed();
   });
-  $('resetDeck').addEventListener('click', () => { state.deckComp = deckPreset(opponent().deck); state.gone = {}; changed(); });
+  $('resetDeck').addEventListener('click', () => { state.deckComp = deckPreset(opponent().deck); state.deckMods = []; state.gone = {}; state.goneMods = []; changed(); });
   $('resetLevels').addEventListener('click', () => { state.levels = defaultLevels(); changed(); });
   $('resetAll').addEventListener('click', () => {
     if (!confirm('Reset everything, including Informants and hand levels?')) return;

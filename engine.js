@@ -112,8 +112,8 @@
     { id: 'acquaintances', name: 'Acquaintances', rarity: C, price: 4, desc: '+3 Integrity per Informant owned', fx: [{ kind: 'perInformant', int: 3 }] },
     { id: 'convergence', name: 'Convergence Crown', rarity: C, price: 4, desc: '+4 Integrity per scoring 2, 4, 6, 8 or 10', fx: [{ kind: 'card', ranks: EVEN, int: 4 }] },
     { id: 'wonder', name: 'Wonder Crown', rarity: C, price: 4, desc: '+31 Chips per scoring A, 3, 5, 7 or 9', fx: [{ kind: 'card', ranks: ODD, chips: 31 }] },
-    { id: 'privileged', name: 'The Privileged', rarity: C, price: 4, desc: 'Hand size +1 (set Hand size below)', fx: [] },
-    { id: 'fastidious', name: 'The Fastidious', rarity: C, price: 4, desc: 'Discards +1 (set Discards below)', fx: [] },
+    { id: 'privileged', name: 'The Privileged', rarity: C, price: 4, desc: 'Hand size +1 (set Hand size below)', fx: [{ kind: 'meta', handSize: 1 }] },
+    { id: 'fastidious', name: 'The Fastidious', rarity: C, price: 4, desc: 'Discards +1 (set Discards below)', fx: [{ kind: 'meta', discards: 1 }] },
     { id: 'ouroboros', name: 'Ouroboros Crown', rarity: C, price: 4, desc: '+1 Discard per 2 Insignia cards played this round', fx: [] },
     { id: 'doubleDealer', name: 'Double Dealer', rarity: C, price: 5, desc: '+0.1× Integrity each time you win in 1 Play', fx: [{ kind: 'counter', xint: 0.1, label: 'one-Play wins so far' }] },
     { id: 'diversity', name: 'Diversity Set', rarity: C, price: 3, desc: '+60 Chips if 2+ scoring cards have different values', fx: [{ kind: 'diversity', chips: 60 }] },
@@ -125,7 +125,7 @@
     { id: 'waxCollector', name: 'Wax Collector', rarity: R, price: 6, desc: '+0.1× Integrity per Wax Seal used', fx: [{ kind: 'counter', xint: 0.1, label: 'Wax Seals used' }] },
     { id: 'clemency', name: 'Clemency', rarity: R, price: 7, desc: 'Flushes and Straights can be made with 4 cards', fx: [{ kind: 'rule', rule: 'clemency' }] },
     { id: 'alliance', name: 'Alliance', rarity: R, price: 7, desc: 'Moon and Rose count as one suit, Snowflake and Feather as another', fx: [{ kind: 'rule', rule: 'alliance' }] },
-    { id: 'theDeal', name: 'The Deal', rarity: R, price: 7, desc: 'Hand size −1, Discards +3 (set them below)', fx: [] },
+    { id: 'theDeal', name: 'The Deal', rarity: R, price: 7, desc: 'Hand size −1, Discards +3 (set them below)', fx: [{ kind: 'meta', handSize: -1, discards: 3 }] },
     { id: 'betrayal', name: 'Betrayal', rarity: R, price: 6, desc: '+5 Chips per face card discarded', fx: [{ kind: 'counter', chips: 5, label: 'face cards discarded' }] },
     { id: 'oddSupremacy', name: 'Odd Supremacy', rarity: R, price: 8, desc: 'Scoring A, 3, 5, 7, 9 trigger one extra time', fx: [{ kind: 'retrigger', ranks: ODD }] },
     { id: 'evenSupremacy', name: 'Even Supremacy', rarity: R, price: 6, desc: 'Scoring 2, 4, 6, 8, 10 trigger one extra time', fx: [{ kind: 'retrigger', ranks: EVEN }] },
@@ -145,7 +145,7 @@
     { id: 'thief', name: 'Thief', rarity: R, price: 6, desc: '+20 Chips per destroyed card', fx: [{ kind: 'counter', chips: 20, label: 'cards destroyed' }] },
     { id: 'assassin', name: 'Assassin', rarity: R, price: 6, desc: '+10 Integrity per card your deck is short of 52', fx: [{ kind: 'counter', int: 10, label: 'cards missing from deck' }] },
     { id: 'speculator', name: 'Speculator', rarity: R, price: 6, desc: '+0.2× Integrity per Chance Insignia triggered', fx: [{ kind: 'counter', xint: 0.2, label: 'Chance triggers' }] },
-    { id: 'miser', name: 'Miser', rarity: R, price: 6, desc: 'Hand size +2, Plays −1 (set them below)', fx: [] },
+    { id: 'miser', name: 'Miser', rarity: R, price: 6, desc: 'Hand size +2, Plays −1 (set them below)', fx: [{ kind: 'meta', handSize: 2, plays: -1 }] },
     { id: 'highStability', name: 'High Stability', rarity: R, price: 6, desc: '+10 Integrity if exactly 2 played cards don\'t score', fx: [{ kind: 'unscoredEq', eq: 2, int: 10 }] },
     { id: 'familyTies', name: 'Family Ties', rarity: EP, price: 8, desc: '×2 Integrity if the hand contains a Flush', fx: [{ kind: 'contains', hand: FLUSH, xint: 2 }] },
     { id: 'narrow', name: 'Straight and Narrow', rarity: EP, price: 8, desc: '×3 Integrity if the hand contains a Straight', fx: [{ kind: 'contains', hand: STRAIGHT, xint: 3 }] },
@@ -547,10 +547,260 @@
     return fillers;
   }
 
+  // ---------- Table Service (shop) advisor ----------
+
+  /*
+   * Wax Seals. apply: what the seal does to each chosen card.
+   *   ins / emo – sets an Insignia or emotion; suit – changes suit (not J, Q, K);
+   *   duplicate – copies the card; destroy – removes the card; money – Data Leak.
+   * n: how many cards it can target.
+   */
+  const SEALS = [
+    { id: 'empowerment', name: 'Empowerment', price: 3, n: 2, apply: { ins: 'bellow' }, desc: 'Bellow (+4 Integrity) on 2 cards' },
+    { id: 'ascension', name: 'Ascension', price: 3, n: 2, apply: { ins: 'seize' }, desc: 'Seize (+30 Chips) on 2 cards' },
+    { id: 'alchemy', name: 'Alchemy', price: 3, n: 1, apply: { ins: 'morph' }, desc: 'Morph (any suit) on 1 card' },
+    { id: 'transformation', name: 'Transformation', price: 3, n: 1, apply: { ins: 'chaos' }, desc: 'Chaos (+50 Chips, no rank or suit) on 1 card' },
+    { id: 'disappearance', name: 'Disappearance', price: 3, n: 1, apply: { ins: 'lurk' }, desc: 'Lurk (×1.5 while held) on 1 card' },
+    { id: 'offering', name: 'Offering', price: 3, n: 1, apply: { ins: 'sacrifice' }, desc: 'Sacrifice (×2 Integrity, 25% break) on 1 card' },
+    { id: 'chains', name: 'Chains', price: 3, n: 1, apply: { ins: 'bind' }, desc: 'Bind (money) on 1 card' },
+    { id: 'opportunity', name: 'Opportunity', price: 3, n: 1, apply: { ins: 'chance' }, desc: 'Chance on 1 card' },
+    { id: 'deterrence', name: 'Deterrence', price: 5, n: 1, apply: { emo: 'fear' }, desc: 'Fear (+50 Chips) on 1 card' },
+    { id: 'affectation', name: 'Affectation', price: 6, n: 1, apply: { emo: 'cunning' }, desc: 'Cunning (+10 Integrity) on 1 card' },
+    { id: 'ingratiation', name: 'Ingratiation', price: 7, n: 1, apply: { emo: 'delight' }, desc: 'Delight (×1.5 Integrity) on 1 card' },
+    { id: 'frostOver', name: 'Frost Over', price: 2, n: 3, apply: { suit: 2 }, desc: 'Up to 3 cards become Snowflakes' },
+    { id: 'spoutWings', name: 'Spout Wings', price: 2, n: 3, apply: { suit: 1 }, desc: 'Up to 3 cards become Feathers' },
+    { id: 'verdantGrowth', name: 'Verdant Growth', price: 2, n: 3, apply: { suit: 0 }, desc: 'Up to 3 cards become Roses' },
+    { id: 'moonlightFervour', name: 'Moonlight Fervour', price: 2, n: 3, apply: { suit: 3 }, desc: 'Up to 3 cards become Moons' },
+    { id: 'fission', name: 'Fission', price: 5, n: 1, apply: { duplicate: true }, desc: 'Duplicates 1 card' },
+    { id: 'decay', name: 'Decay', price: 3, n: 2, apply: { destroy: true }, desc: 'Destroys up to 2 cards' },
+    { id: 'dataLeak', name: 'Data Leak', price: 4, n: 0, apply: { money: true }, desc: 'Doubles Insider Info (max +20)' },
+  ];
+  const SEAL_BY_ID = Object.fromEntries(SEALS.map((x) => [x.id, x]));
+
+  const sameCard = (a, b) => a.r === b.r && a.s === b.s && (a.ins || '') === (b.ins || '') && (a.emo || '') === (b.emo || '');
+  const cardSig = (c) => c.r + '-' + c.s + '-' + (c.ins || '') + '-' + (c.emo || '');
+
+  function modifyCard(c, apply) {
+    const d = { r: c.r, s: c.s, ins: c.ins || '', emo: c.emo || '' };
+    if (apply.ins) d.ins = apply.ins;
+    if (apply.emo) d.emo = apply.emo;
+    if (apply.suit !== undefined) d.s = apply.suit;
+    return d;
+  }
+
+  // Can this seal target the card at all?
+  function sealCanTarget(seal, c) {
+    const a = seal.apply;
+    if (a.suit !== undefined) return c.s !== a.suit && !FACE.includes(c.r) && c.ins !== 'chaos';
+    if (a.ins) return c.ins !== a.ins;
+    if (a.emo) return c.emo !== a.emo;
+    return true;
+  }
+
+  // Build: { hands, informants: [{def, count}] }. Meta Informants change hand size and discards.
+  function buildCtx(build, base) {
+    let handSize = base.handSize, discards = base.discards, plays = base.plays;
+    for (const e of build.informants) for (const fx of (e.def.fx || [])) {
+      if (fx.kind !== 'meta') continue;
+      handSize += fx.handSize || 0; discards += fx.discards || 0; plays += fx.plays || 0;
+    }
+    return { ctx: { hands: build.hands, informants: build.informants, discardsLeft: Math.max(0, discards), playsLeft: Math.max(2, plays) }, handSize: Math.max(1, Math.min(12, handSize)) };
+  }
+
+  // Random hands as index lists into a deck of length L. Same seed → same hands (common random numbers).
+  function sampleHands(L, size, count, seed) {
+    const rand = rng(seed);
+    const out = [];
+    const idx = Array.from({ length: L }, (_, i) => i);
+    const k = Math.min(size, L);
+    for (let h = 0; h < count; h++) {
+      for (let i = 0; i < k; i++) {
+        const j = i + Math.floor(rand() * (L - i));
+        const t = idx[i]; idx[i] = idx[j]; idx[j] = t;
+      }
+      out.push(idx.slice(0, k));
+    }
+    return out;
+  }
+
+  // Average best single-play score from a fresh hand.
+  function buildValue(build, deck, base, samples, seed) {
+    const { ctx, handSize } = buildCtx(build, base);
+    const hands = sampleHands(deck.length, handSize, samples, seed);
+    let sum = 0;
+    for (const h of hands) sum += bestScore(h.map((i) => deck[i]), ctx);
+    return sum / samples;
+  }
+
+  // How much changing one card (or removing it, mod = null) shifts the best score of hands that hold it.
+  function cardMarginals(deck, build, base, transform, samples, seed) {
+    const { ctx, handSize } = buildCtx(build, base);
+    const rand = rng(seed);
+    const seen = new Map();
+    deck.forEach((c, i) => { const k = cardSig(c); if (!seen.has(k)) seen.set(k, i); });
+    const results = [];
+    for (const [, i] of seen) {
+      const c = deck[i];
+      const alt = transform(c);
+      if (alt === undefined) continue;
+      const others = deck.filter((_, j) => j !== i);
+      let diff = 0;
+      for (let t = 0; t < samples; t++) {
+        const h = [];
+        const pool = others.slice();
+        for (let k = 0; k < handSize - 1 && pool.length; k++) {
+          const j = Math.floor(rand() * pool.length);
+          h.push(pool[j]); pool[j] = pool[pool.length - 1]; pool.pop();
+        }
+        const before = bestScore(h.concat([c]), ctx);
+        let after;
+        if (alt === null) after = bestScore(h.concat(pool.length ? [pool[Math.floor(rand() * pool.length)]] : []), ctx);
+        else after = bestScore(h.concat([alt]), ctx);
+        diff += after - before;
+      }
+      results.push({ index: i, card: c, gain: diff / samples });
+    }
+    return results.sort((a, b) => b.gain - a.gain);
+  }
+
+  // Chooses targets for a seal. Returns {targets: [cards], gain per card}.
+  function chooseSealTargets(seal, deck, build, base, samples, seed) {
+    const a = seal.apply;
+    if (a.money) return { targets: [] };
+    let marg;
+    if (a.destroy) {
+      // Gain from removing the card = (score with a random other card) − (score with it).
+      marg = cardMarginals(deck, build, base, () => null, samples, seed);
+      const picks = marg.filter((m) => m.gain > 0).slice(0, seal.n);
+      return { targets: picks.map((m) => m.card), gains: picks.map((m) => m.gain) };
+    }
+    if (a.duplicate) {
+      // Value of a card = how much better hands holding it are than hands holding a random card instead.
+      marg = cardMarginals(deck, build, base, () => null, samples, seed).map((m) => ({ ...m, gain: -m.gain }));
+      marg.sort((x, y) => y.gain - x.gain);
+      const picks = marg.filter((m) => m.gain > 0).slice(0, seal.n);
+      return { targets: picks.map((m) => m.card), gains: picks.map((m) => m.gain) };
+    }
+    marg = cardMarginals(deck, build, base, (c) => (sealCanTarget(seal, c) ? modifyCard(c, a) : undefined), samples, seed);
+    const picks = marg.filter((m) => m.gain > 0).slice(0, seal.n);
+    return { targets: picks.map((m) => m.card), gains: picks.map((m) => m.gain) };
+  }
+
+  // Applies a seal to deck (returns a new deck). targets are card objects matching deck entries.
+  function applySeal(deck, seal, targets) {
+    const out = deck.slice();
+    for (const t of targets) {
+      const i = out.findIndex((c) => sameCard(c, t));
+      if (i < 0) continue;
+      if (seal.apply.destroy) out.splice(i, 1);
+      else if (seal.apply.duplicate) out.push({ ...out[i] });
+      else out[i] = modifyCard(out[i], seal.apply);
+    }
+    return out;
+  }
+
+  function orderInformants(list) {
+    const isX = (e) => (e.def.fx || []).some((f) => f.xint && f.kind !== 'card');
+    return list.map((e, i) => [e, i]).sort((a, b) => isX(a[0]) - isX(b[0]) || a[1] - b[1]).map((x) => x[0]);
+  }
+
+  /*
+   * shop: {
+   *   deck: [{r,s,ins,emo}] full deck at round start,
+   *   build: { hands: [{chips,int,step:[c,i]}], informants: [{def, count, key}] },
+   *   offers: [{kind:'informant', def} | {kind:'seal', seal} | {kind:'lager', hand}] each with price,
+   *   money, maxInf, handSize, discards, plays
+   * }
+   * Returns ranked purchase plans by average best hand from a fresh deal.
+   */
+  function shopAdvise(shop, opts) {
+    opts = Object.assign({ samples: 160, margSamples: 24, seed: 777, maxPlan: 3, topForCombos: 6 }, opts || {});
+    const base = { handSize: shop.handSize, discards: shop.discards, plays: shop.plays };
+    const value = (build, deck) => buildValue(build, deck, base, opts.samples, opts.seed);
+    const baseBuild = { hands: shop.build.hands, informants: shop.build.informants };
+    const baseValue = value(baseBuild, shop.deck);
+
+    const sealCache = new Map();
+    // Turn a set of offers into a concrete build + deck + actions.
+    function applyPlan(offerIdxs) {
+      let build = { hands: baseBuild.hands.map((h) => ({ ...h })), informants: baseBuild.informants.slice() };
+      let deck = shop.deck;
+      let moneyBonus = 0;
+      const actions = [];
+      // Lagers and Informants first, then seals so their targets suit the final build.
+      const ordered = offerIdxs.slice().sort((a, b) => (shop.offers[a].kind === 'seal') - (shop.offers[b].kind === 'seal'));
+      for (const oi of ordered) {
+        const o = shop.offers[oi];
+        if (o.kind === 'lager') {
+          const h = build.hands[o.hand];
+          build.hands[o.hand] = { ...h, chips: h.chips + h.step[0], int: h.int + h.step[1] };
+          actions.push({ offer: oi, kind: 'lager', hand: o.hand });
+        } else if (o.kind === 'informant') {
+          const entry = { def: o.def, count: 0, key: 'new-' + oi };
+          if (build.informants.length < shop.maxInf) {
+            build.informants = orderInformants(build.informants.concat([entry]));
+            actions.push({ offer: oi, kind: 'informant' });
+          } else {
+            // Replace whichever owned Informant hurts least to lose.
+            let best = null;
+            for (let r = 0; r < build.informants.length; r++) {
+              const trial = orderInformants(build.informants.filter((_, j) => j !== r).concat([entry]));
+              const v = buildValue({ hands: build.hands, informants: trial }, deck, base, Math.max(40, opts.samples >> 2), opts.seed + 1);
+              if (!best || v > best.v) best = { v, r, trial };
+            }
+            actions.push({ offer: oi, kind: 'informant', replaces: build.informants[best.r].key });
+            build.informants = best.trial;
+          }
+        } else if (o.kind === 'seal') {
+          if (o.seal.apply.money) {
+            moneyBonus += Math.min(20, Math.max(0, (shop.money || 0) - o.price));
+            actions.push({ offer: oi, kind: 'seal', targets: [] });
+            continue;
+          }
+          // Targets are chosen once per offer against your current build, then reused in every plan.
+          if (!sealCache.has(oi)) sealCache.set(oi, chooseSealTargets(o.seal, shop.deck, baseBuild, base, opts.margSamples, opts.seed + 7 + oi));
+          const ch = sealCache.get(oi);
+          deck = applySeal(deck, o.seal, ch.targets);
+          actions.push({ offer: oi, kind: 'seal', targets: ch.targets });
+        }
+      }
+      return { build, deck, actions, moneyBonus };
+    }
+
+    const affordable = (idxs) => idxs.reduce((s, i) => s + (shop.offers[i].price || 0), 0) <= (shop.money || 0);
+    const plans = [];
+    const evalPlan = (idxs) => {
+      const a = applyPlan(idxs);
+      const v = value(a.build, a.deck);
+      const cost = idxs.reduce((s, i) => s + (shop.offers[i].price || 0), 0);
+      return { offers: idxs, cost, value: v, gain: v - baseValue, actions: a.actions, moneyBonus: a.moneyBonus };
+    };
+
+    const singles = [];
+    shop.offers.forEach((o, i) => {
+      const p = evalPlan([i]);
+      p.affordable = affordable([i]);
+      singles.push(p);
+    });
+    for (const p of singles) if (p.affordable) plans.push(p);
+
+    // Combos among the strongest affordable singles.
+    const strong = singles.filter((p) => p.affordable).sort((a, b) => b.gain - a.gain).slice(0, opts.topForCombos).map((p) => p.offers[0]);
+    const combos = [];
+    for (let i = 0; i < strong.length; i++) for (let j = i + 1; j < strong.length; j++) {
+      combos.push([strong[i], strong[j]]);
+      if (opts.maxPlan >= 3) for (let k = j + 1; k < strong.length; k++) combos.push([strong[i], strong[j], strong[k]]);
+    }
+    for (const c of combos) if (affordable(c)) plans.push(evalPlan(c));
+    plans.sort((a, b) => b.gain - a.gain || a.cost - b.cost);
+    return { baseValue, plans: plans.slice(0, 6), singles };
+  }
+
   const Engine = {
     SUITS, SUIT_ICONS, RANKS, rankLabel, cardValue, HANDS, INSIGNIAS, EMOTIONS, INFORMANTS, INFORMANT_BY_ID,
     HAND_TYPES: { HC, PAIR, TWO_PAIR, THREE, STRAIGHT, FLUSH, FULL_HOUSE, QUADS, STRAIGHT_FLUSH },
     evaluate, scorePlay, bestPlay, bestScore, advise, subsets, rng,
+    SEALS, SEAL_BY_ID, shopAdvise, buildValue, applySeal, modifyCard, chooseSealTargets,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Engine;
   else root.Engine = Engine;

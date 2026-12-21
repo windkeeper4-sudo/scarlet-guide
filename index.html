@@ -86,6 +86,34 @@
       </details>
     </section>
 
+    <section class="panel" id="shop-panel">
+      <h2>Table Service (shop)</h2>
+      <p class="hint">Between rounds, add what the shop is offering and your Insider Info. It tries each purchase and the best combinations, and rates them by how much they raise your average best hand from a fresh deal.</p>
+      <div class="grid-form">
+        <label>Insider Info
+          <input id="money" type="number" min="0" step="1" value="15">
+        </label>
+      </div>
+      <ul id="offers" class="offers"></ul>
+      <div class="row">
+        <select id="addOffer" aria-label="Item on offer"></select>
+        <button id="addOfferBtn">Add to shop</button>
+      </div>
+      <div class="row">
+        <button id="shopGo">What should I buy?</button>
+        <button id="clearOffers" class="secondary">Clear shop</button>
+      </div>
+      <div id="shopResult" class="shop-result"></div>
+
+      <h3>Wax Seals you're holding</h3>
+      <ul id="held" class="offers"></ul>
+      <div class="row">
+        <select id="addHeld" aria-label="Wax Seal you hold"></select>
+        <button id="addHeldBtn" class="secondary">Add</button>
+      </div>
+      <div id="heldResult" class="shop-result"></div>
+    </section>
+
     <section class="panel" id="levels-panel">
       <h2>Hand levels (Lagers)</h2>
       <p class="hint">Match the Chips and Integrity to what the game shows. The + button adds one Lager level using the per-level gain in the last column (marked * where it's a guess, so check it in game).</p>
@@ -119,7 +147,9 @@
         <button id="resetDeck" class="secondary">Reset deck for this opponent</button>
         <button id="resetAll" class="danger">Reset everything</button>
       </div>
-      <p class="hint">If you used suit Wax Seals or lost cards to Sacrifice, use "Edit deck" above so the draw odds stay right.</p>
+      <h3>Enhanced cards in your deck</h3>
+      <ul id="deckMods" class="offers"></ul>
+      <p class="hint">Cards with an Insignia or emotion. They're added automatically when you set one on a card in your hand or use a Wax Seal through the shop panel. If you lost cards to Sacrifice, use "Edit deck" above so the draw odds stay right.</p>
     </section>
     </div>
     <div class="right">

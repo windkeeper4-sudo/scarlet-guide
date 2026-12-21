@@ -66,4 +66,12 @@ for (const rr of E.RANKS) for (let s = 0; s < 4; s++) if (!hand.some((h) => h.r 
 const adv = E.advise({ hand, deck, hands, informants: [], discardsLeft: 4, playsLeft: 4, needed: 200, maxDiscard: 5, handSize: 8 });
 assert.strictEqual(adv.recommendation.action, 'play');
 assert.strictEqual(adv.now.type, T.FULL_HOUSE);
+// Shop: a Two Pair Lager beats nothing; seal targets respect J/Q/K rule for suit seals
+const fullDeck = [];
+for (const rr of E.RANKS) for (let s = 0; s < 4; s++) fullDeck.push(c(rr, s));
+const build = { hands: E.HANDS.map((h) => ({ chips: h.chips, int: h.int, step: h.step })), informants: [] };
+const shop = E.shopAdvise({ deck: fullDeck, build, offers: [{ kind: 'lager', hand: T.TWO_PAIR, price: 3 }, { kind: 'informant', def: E.INFORMANT_BY_ID.silverium, price: 6 }], money: 10, maxInf: 5, handSize: 8, discards: 4, plays: 4 }, { samples: 60 });
+assert.ok(shop.plans[0].gain > 0);
+const st = E.chooseSealTargets(E.SEAL_BY_ID.moonlightFervour, fullDeck, build, { handSize: 8, discards: 4, plays: 4 }, 10, 1);
+assert.ok(st.targets.every((t) => t.r < 11 || t.r === 14));
 console.log('All engine tests passed.');
