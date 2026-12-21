@@ -756,6 +756,32 @@
     return sum / samples;
   }
 
+  /*
+   * Automatic check of held seals against the current hand.
+   * A seal is flagged when using it now gives at least its average boost on a random hand
+   * (so holding it isn't expected to do better), or when it turns a non-winning play into a win.
+   * avgCache: optional Map to reuse average boosts between calls.
+   */
+  function sealCheck(input, avgCache) {
+    const out = [];
+    for (const id of input.sealIds) {
+      const seal = SEAL_BY_ID[id];
+      if (!seal || seal.apply.money || seal.apply.destroy || seal.apply.duplicate) continue;
+      const r = sealOnHand(seal, input.hand, input.ctx, null);
+      if (r.mode !== 'now') continue;
+      const gain = r.after - r.before;
+      const k = id + '|' + input.buildKey;
+      let avg = avgCache && avgCache.get(k);
+      if (avg === undefined) {
+        avg = sealHandGain(seal, input.deck, input.build, input.base, 30, 4242);
+        if (avgCache) avgCache.set(k, avg);
+      }
+      const wins = input.needed > 0 && r.before < input.needed && r.after >= input.needed;
+      if (gain >= avg || wins) out.push({ id, targets: r.targets, before: r.before, after: r.after, avg, wins });
+    }
+    return out;
+  }
+
   function orderInformants(list) {
     const isX = (e) => (e.def.fx || []).some((f) => f.xint && f.kind !== 'card');
     return list.map((e, i) => [e, i]).sort((a, b) => isX(a[0]) - isX(b[0]) || a[1] - b[1]).map((x) => x[0]);
@@ -869,6 +895,7 @@
     HAND_TYPES: { HC, PAIR, TWO_PAIR, THREE, STRAIGHT, FLUSH, FULL_HOUSE, QUADS, STRAIGHT_FLUSH },
     evaluate, scorePlay, bestPlay, bestScore, advise, subsets, rng,
     SEALS, SEAL_BY_ID, shopAdvise, buildValue, applySeal, modifyCard, chooseSealTargets, sealOnHand,
+    sealHandGain, sealCheck,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Engine;
   else root.Engine = Engine;

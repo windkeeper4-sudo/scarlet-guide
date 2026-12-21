@@ -520,6 +520,7 @@
       box.classList.remove('busy');
       if (data.error) { box.replaceChildren(el('p', { class: 'warn' }, 'Something went wrong: ' + data.error)); return; }
       renderResult(data.result, es);
+      checkSeals(es, id);
     };
     if (worker) {
       pending.set(id, done);
@@ -647,6 +648,7 @@
   // ---------- Table Service (shop) ----------
 
   let jobId = 0;
+  const sealAvgCache = new Map();
   function callWorker(type, payload, opts) {
     return new Promise((resolve, reject) => {
       const finish = (data) => (data.error ? reject(new Error(data.error)) : resolve(data.result));
@@ -659,6 +661,7 @@
           try {
             let result;
             if (type === 'shop') result = E.shopAdvise(payload, opts);
+            else if (type === 'sealCheck') result = E.sealCheck(payload, sealAvgCache);
             else result = E.sealOnHand(E.SEAL_BY_ID[payload.sealId], payload.hand, payload.ctx, { deck: payload.deck, build: payload.build, base: payload.base });
             resolve(result);
           } catch (err) { reject(err); }
@@ -752,6 +755,39 @@
     const verb = seal.apply.destroy ? 'destroy' : seal.apply.duplicate ? 'duplicate'
       : seal.apply.suit !== undefined ? 'turn into ' + E.SUITS[seal.apply.suit] + ':' : 'use it on';
     return [`${seal.name}: ${verb} `, cardsInline(targets)];
+  }
+
+  // Automatic held-seal check: flags a seal when using it on this hand beats holding it.
+  async function checkSeals(es, adviceId) {
+    const ids = state.heldSeals.filter((x) => { const w = E.SEAL_BY_ID[x]; return w && !w.apply.money && !w.apply.destroy && !w.apply.duplicate; });
+    if (!ids.length || !es.hand.length) return;
+    const build = engineBuild();
+    const buildKey = JSON.stringify([build.hands.map((h) => [h.chips, h.int]), build.informants.map((e) => [e.def.id || e.def.name, e.count]), state.handSize, state.deckMods.length, state.chaosCards.length]);
+    const ctx = { hands: es.hands, informants: es.informants, discardsLeft: es.discardsLeft, playsLeft: es.playsLeft };
+    let found;
+    try {
+      found = await callWorker('sealCheck', { sealIds: ids, hand: es.hand, ctx, deck: fullDeck(), build, base: baseParams(), buildKey, needed: es.needed });
+    } catch (_) { return; }
+    if (adviceId !== reqId || !found.length) return; // hand changed meanwhile, or nothing to flag
+    const box = $('result');
+    const handSnap = state.hand.slice();
+    for (const f of found.reverse()) {
+      const seal = E.SEAL_BY_ID[f.id];
+      const cards = f.targets.map((t) => handSnap[t]);
+      box.prepend(el('div', { class: 'seal-alert' },
+        el('div', {}, el('strong', {}, 'Use a Wax Seal before you play. '), ...sealActionText(seal, cards)),
+        el('p', {}, `Your best play goes from ${fmt(f.before)} to `, el('strong', {}, fmt(f.after)), ' points',
+          f.wins ? ', which clears the round.' : `. That's more than it adds on an average hand (about +${fmt(f.avg)}), so it's worth using now.`,
+          ' The advice below updates once you mark it used.'),
+        el('div', { class: 'row' }, el('button', { onclick: () => {
+          if (state.hand.length !== handSnap.length || handSnap.some((c, j) => c !== state.hand[j])) { flash('Your hand changed.'); return; }
+          applySealToHand(seal, f.targets);
+          const hi = state.heldSeals.indexOf(f.id);
+          if (hi >= 0) state.heldSeals.splice(hi, 1);
+          changed();
+          flash(`Used ${seal.name}.`);
+        } }, 'I used it there'))));
+    }
   }
 
   async function runShop() {

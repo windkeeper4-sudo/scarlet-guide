@@ -172,3 +172,5 @@ footer { color: var(--muted); font-size: .8rem; padding: 10px 20px 30px; text-al
 .chaos-name { color: var(--accent-2); }
 .pick.chaos-pick { width: auto; padding: 0 10px; color: var(--accent-2); }
 .chaos-hint { margin-left: 8px; }
+.seal-alert { border: 1px solid var(--accent-2); background: #3a2a12; border-radius: 10px; padding: 10px; margin-bottom: 12px; }
+.seal-alert .card { width: 30px; height: 40px; font-size: .78rem; }
