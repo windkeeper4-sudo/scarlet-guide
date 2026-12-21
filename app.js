@@ -511,12 +511,15 @@
     if (state.playsLeft <= 0) { box.replaceChildren(el('p', { class: 'warn' }, 'No Plays left this round. Press Next round, or fix the Plays left box.')); return; }
     box.classList.add('busy');
     const id = ++reqId;
-    const done = (data) => {
+    const done = async (data) => {
       if (id !== reqId) return; // a newer request superseded this one
+      if (data.error) { box.classList.remove('busy'); box.replaceChildren(el('p', { class: 'warn' }, 'Something went wrong: ' + data.error)); return; }
+      // Check held seals before drawing anything, so the banner doesn't push the advice down after it appears.
+      const found = await checkSeals(es);
+      if (id !== reqId) return;
       box.classList.remove('busy');
-      if (data.error) { box.replaceChildren(el('p', { class: 'warn' }, 'Something went wrong: ' + data.error)); return; }
       renderResult(data.result, es);
-      checkSeals(es, id);
+      renderSealAlerts(found);
     };
     if (worker) {
       pending.set(id, done);
@@ -634,10 +637,17 @@
     flash('Discarded. Now add the cards you drew.');
   }
 
+  // One toast at a time: a new message replaces the old one instead of stacking.
+  let toastTimer = null;
   function flash(msg) {
+    document.querySelectorAll('.toast').forEach((t) => t.remove());
+    clearTimeout(toastTimer);
     const n = el('div', { class: 'toast', role: 'status' }, msg);
     document.body.append(n);
-    setTimeout(() => n.remove(), 2600);
+    toastTimer = setTimeout(() => {
+      n.classList.add('leaving');
+      setTimeout(() => n.remove(), 200);
+    }, 2600);
   }
 
 
@@ -745,17 +755,21 @@
   }
 
   // Automatic held-seal check: flags a seal when using it on this hand beats holding it.
-  async function checkSeals(es, adviceId) {
+  async function checkSeals(es) {
     const ids = state.heldSeals.filter((x) => { const w = E.SEAL_BY_ID[x]; return w && !w.apply.money && !w.apply.destroy && !w.apply.duplicate; });
-    if (!ids.length || !es.hand.length) return;
+    if (!ids.length || !es.hand.length) return [];
     const build = engineBuild();
     const buildKey = JSON.stringify([build.hands.map((h) => [h.chips, h.int]), build.informants.map((e) => [e.def.id || e.def.name, e.count]), state.handSize, state.deckMods.length, state.chaosCards.length]);
     const ctx = { hands: es.hands, informants: es.informants, discardsLeft: es.discardsLeft, playsLeft: es.playsLeft };
     let found;
     try {
       found = await callWorker('sealCheck', { sealIds: ids, hand: es.hand, ctx, deck: fullDeck(), build, base: baseParams(), buildKey, needed: es.needed });
-    } catch (_) { return; }
-    if (adviceId !== reqId || !found.length) return; // hand changed meanwhile, or nothing to flag
+    } catch (_) { return []; }
+    return found;
+  }
+
+  function renderSealAlerts(found) {
+    if (!found.length) return;
     const box = $('result');
     const handSnap = state.hand.slice();
     for (const f of found.reverse()) {

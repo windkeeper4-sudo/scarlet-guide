@@ -14,11 +14,16 @@
   --moon: #ffd76b;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color-scheme: dark;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.45; }
 header { padding: 20px 20px 8px; border-bottom: 1px solid var(--line); }
-h1 { margin: 0; font-size: 1.6rem; color: var(--accent-2); letter-spacing: .02em; }
+h1 { margin: 0; font-size: 1.6rem; color: var(--accent-2); letter-spacing: -0.02em; }
 h2 { margin: 0 0 10px; font-size: 1.1rem; }
 h3 { margin: 18px 0 8px; font-size: 1rem; color: var(--muted); }
 .sub { margin: 4px 0 0; color: var(--muted); }
@@ -46,7 +51,16 @@ input[type=number] { width: 100%; }
 button {
   background: var(--accent); border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 600;
 }
-button:hover { filter: brightness(1.1); }
+button {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 120ms var(--ease-out), filter 150ms ease, background-color 150ms ease;
+}
+button:not([disabled]):active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  button:not([disabled]):hover { filter: brightness(1.1); }
+}
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 button.secondary { background: var(--panel-2); border: 1px solid var(--line); }
 button.danger { background: transparent; border: 1px solid var(--accent); color: var(--rose); }
@@ -119,7 +133,9 @@ button[disabled] { opacity: .35; cursor: default; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { color: var(--muted); font-weight: 600; font-size: .85rem; }
-#result.busy { opacity: .55; transition: opacity .2s; }
+#result { transition: opacity 150ms ease; }
+#result.busy { opacity: .55; }
+.big, .play-score, .discards td, .needed, #roundMoney, .pick sup, #deckInfo, .chaos-pick, .levels td, .shop-result .plan { font-variant-numeric: tabular-nums; }
 
 /* Informants */
 .informants { padding-left: 22px; margin: 0; }
@@ -137,7 +153,10 @@ summary { cursor: pointer; color: var(--muted); }
 .levels .lvl { white-space: nowrap; }
 
 .toast {
-  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  position: fixed; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  opacity: 1;
+  transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out);
   background: var(--panel-2); border: 1px solid var(--accent-2); padding: 10px 16px; border-radius: 10px; z-index: 10;
 }
 footer { color: var(--muted); font-size: .8rem; padding: 10px 20px 30px; text-align: center; }
@@ -178,3 +197,23 @@ footer { color: var(--muted); font-size: .8rem; padding: 10px 20px 30px; text-al
 .offer-pickers label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); }
 .row.tight { margin-top: 0; flex-wrap: nowrap; }
 .row.tight select { flex: 1; min-width: 0; }
+
+@starting-style {
+  .toast { opacity: 0; transform: translate(-50%, 8px); }
+}
+.toast.leaving { opacity: 0; transform: translate(-50%, 4px); transition-duration: 150ms; }
+.right { overscroll-behavior: contain; }
+
+/* iOS zooms into inputs under 16px; keep touch inputs at 16px. */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px; }
+  .hand-card { width: 108px; }
+  .hand-card select { width: 108px; font-size: 16px; }
+  .hand-card .x { width: 30px; height: 30px; top: -10px; right: 6px; font-size: 1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not([disabled]):active { transform: none; }
+  .toast, .toast.leaving { transition: opacity 150ms ease; }
+  @starting-style { .toast { transform: translateX(-50%); } }
+}
