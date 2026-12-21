@@ -28,10 +28,15 @@
     { id: 'gratia', name: 'Gratia (26 Moon + 26 Feather deck)', handSize: 8, plays: 4, discards: 4, maxInf: 5, deck: 'gratia' },
   ];
 
+  // Display order for suits: Moon, Rose, Snowflake, Feather.
+  const SUIT_ORDER = [3, 0, 2, 1];
+  const suitRank = (s) => SUIT_ORDER.indexOf(s);
+  const sortHand = () => state.hand.sort((a, b) => suitRank(a.s) - suitRank(b.s) || b.r - a.r);
+
   const CUSTOM_TRIGGERS = [
     { v: 'always', label: 'Always', t: { kind: 'always' } },
     ...[1, 2, 3, 4, 5, 6, 7].map((h) => ({ v: 'contains' + h, label: 'Hand contains ' + E.HANDS[h].name, t: { kind: 'contains', hand: h } })),
-    ...E.SUITS.map((s, i) => ({ v: 'suit' + i, label: 'Per scoring ' + s + ' card', t: { kind: 'card', suits: [i] } })),
+    ...SUIT_ORDER.map((i) => [E.SUITS[i], i]).map(([s, i]) => ({ v: 'suit' + i, label: 'Per scoring ' + s + ' card', t: { kind: 'card', suits: [i] } })),
     { v: 'face', label: 'Per scoring J, Q or K', t: { kind: 'card', face: true } },
     { v: 'ace', label: 'Per scoring Ace', t: { kind: 'card', ranks: [14] } },
     { v: 'even', label: 'Per scoring even card (2–10)', t: { kind: 'card', ranks: [2, 4, 6, 8, 10] } },
@@ -227,7 +232,7 @@
   function renderPicker() {
     const box = $('picker');
     box.replaceChildren();
-    for (let s = 0; s < 4; s++) {
+    for (const s of SUIT_ORDER) {
       const row = el('div', { class: 'picker-row' }, el('span', { class: 'suit-name suit-' + s }, E.SUIT_ICONS[s] + ' ' + E.SUITS[s]));
       for (const r of E.RANKS) {
         const k = key(r, s);
@@ -282,6 +287,7 @@
         const mods = pileMods(r, s);
         const m = mods.length && mods.length >= available(r, s) ? mods[0] : null;
         state.hand.push({ r, s, ins: m ? m.ins || '' : '', emo: m ? m.emo || '' : '' });
+        sortHand();
       }
     }
     changed();
