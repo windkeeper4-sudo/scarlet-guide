@@ -58,6 +58,14 @@
         <button id="clearHand" class="secondary">Clear hand</button>
         <span id="deckInfo" class="muted"></span>
       </div>
+      <h3>Wax Seals you're holding <span class="muted">(max 2)</span></h3>
+      <p class="hint">Seals are used during a round on cards in your hand. Add your hand first, then ask where to use each one.</p>
+      <ul id="held" class="offers"></ul>
+      <div class="row">
+        <select id="addHeld" aria-label="Wax Seal you hold"></select>
+        <button id="addHeldBtn" class="secondary">Add</button>
+      </div>
+      <div id="heldResult" class="shop-result"></div>
     </section>
 
     <section class="panel" id="items-panel">
@@ -106,13 +114,6 @@
       </div>
       <div id="shopResult" class="shop-result"></div>
 
-      <h3>Wax Seals you're holding</h3>
-      <ul id="held" class="offers"></ul>
-      <div class="row">
-        <select id="addHeld" aria-label="Wax Seal you hold"></select>
-        <button id="addHeldBtn" class="secondary">Add</button>
-      </div>
-      <div id="heldResult" class="shop-result"></div>
     </section>
 
     <section class="panel" id="levels-panel">

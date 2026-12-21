@@ -633,13 +633,14 @@
   }
 
   // How much changing one card (or removing it, mod = null) shifts the best score of hands that hold it.
-  function cardMarginals(deck, build, base, transform, samples, seed) {
+  function cardMarginals(deck, build, base, transform, samples, seed, only) {
     const { ctx, handSize } = buildCtx(build, base);
     const rand = rng(seed);
     const seen = new Map();
     deck.forEach((c, i) => { const k = cardSig(c); if (!seen.has(k)) seen.set(k, i); });
     const results = [];
-    for (const [, i] of seen) {
+    for (const [sig, i] of seen) {
+      if (only && !only.has(sig)) continue;
       const c = deck[i];
       const alt = transform(c);
       if (alt === undefined) continue;
@@ -664,24 +665,24 @@
   }
 
   // Chooses targets for a seal. Returns {targets: [cards], gain per card}.
-  function chooseSealTargets(seal, deck, build, base, samples, seed) {
+  function chooseSealTargets(seal, deck, build, base, samples, seed, only) {
     const a = seal.apply;
     if (a.money) return { targets: [] };
     let marg;
     if (a.destroy) {
       // Gain from removing the card = (score with a random other card) − (score with it).
-      marg = cardMarginals(deck, build, base, () => null, samples, seed);
+      marg = cardMarginals(deck, build, base, () => null, samples, seed, only);
       const picks = marg.filter((m) => m.gain > 0).slice(0, seal.n);
       return { targets: picks.map((m) => m.card), gains: picks.map((m) => m.gain) };
     }
     if (a.duplicate) {
       // Value of a card = how much better hands holding it are than hands holding a random card instead.
-      marg = cardMarginals(deck, build, base, () => null, samples, seed).map((m) => ({ ...m, gain: -m.gain }));
+      marg = cardMarginals(deck, build, base, () => null, samples, seed, only).map((m) => ({ ...m, gain: -m.gain }));
       marg.sort((x, y) => y.gain - x.gain);
       const picks = marg.filter((m) => m.gain > 0).slice(0, seal.n);
       return { targets: picks.map((m) => m.card), gains: picks.map((m) => m.gain) };
     }
-    marg = cardMarginals(deck, build, base, (c) => (sealCanTarget(seal, c) ? modifyCard(c, a) : undefined), samples, seed);
+    marg = cardMarginals(deck, build, base, (c) => (sealCanTarget(seal, c) ? modifyCard(c, a) : undefined), samples, seed, only);
     const picks = marg.filter((m) => m.gain > 0).slice(0, seal.n);
     return { targets: picks.map((m) => m.card), gains: picks.map((m) => m.gain) };
   }
@@ -699,6 +700,62 @@
     return out;
   }
 
+  /*
+   * Best way to use a seal on the cards in your hand right now.
+   * First tries every allowed set of hand cards and keeps the one that most raises your best play.
+   * If nothing raises it (or the seal destroys/duplicates), falls back to long-term value in your deck.
+   * extra: { deck, build, base } for the long-term fallback. Returns { targets: [hand indices], before, after, mode }.
+   */
+  function sealOnHand(seal, hand, ctx, extra) {
+    const a = seal.apply;
+    const before = bestScore(hand, ctx);
+    if (a.money) return { targets: [], before, after: before, mode: 'money' };
+    const future = () => {
+      if (!extra || !extra.deck) return { targets: [], before, after: before, mode: 'future', gains: [] };
+      const only = new Set(hand.map(cardSig));
+      const ch = chooseSealTargets(seal, extra.deck, extra.build, extra.base, extra.samples || 30, 5, only);
+      const used = new Set(), targets = [];
+      for (const t of ch.targets) {
+        const i = hand.findIndex((c, j) => !used.has(j) && sameCard(c, t));
+        if (i >= 0) { used.add(i); targets.push(i); }
+      }
+      return { targets, before, after: before, mode: 'future', gains: ch.gains };
+    };
+    if (a.destroy || a.duplicate) return future();
+    const eligible = [];
+    hand.forEach((c, i) => { if (sealCanTarget(seal, c)) eligible.push(i); });
+    let best = null;
+    for (let k = 1; k <= Math.min(seal.n, eligible.length); k++) {
+      for (const sub of subsets(eligible.length, k, k)) {
+        const idx = sub.pick.map((j) => eligible[j]);
+        const h2 = hand.slice();
+        for (const i of idx) h2[i] = modifyCard(h2[i], a);
+        const sc = bestScore(h2, ctx);
+        if (!best || sc > best.after || (sc === best.after && k > best.targets.length)) best = { targets: idx, after: sc };
+      }
+    }
+    if (best && best.after > before) return { targets: best.targets, before, after: best.after, mode: 'now' };
+    return future();
+  }
+
+  // Average extra points a seal adds to the hand you use it in (for shop ratings).
+  function sealHandGain(seal, deck, build, base, samples, seed) {
+    if (seal.apply.money) return 0;
+    const { ctx, handSize } = buildCtx(build, base);
+    if (seal.apply.destroy || seal.apply.duplicate) {
+      const ch = chooseSealTargets(seal, deck, build, base, 16, seed);
+      return (ch.gains || []).reduce((t, g) => t + g, 0) * (handSize / Math.max(1, deck.length)) * Math.max(1, base.plays);
+    }
+    const hands = sampleHands(deck.length, handSize, samples, seed);
+    let sum = 0;
+    for (const h of hands) {
+      const cards = h.map((i) => deck[i]);
+      const r = sealOnHand(seal, cards, ctx, null);
+      sum += r.after - r.before;
+    }
+    return sum / samples;
+  }
+
   function orderInformants(list) {
     const isX = (e) => (e.def.fx || []).some((f) => f.xint && f.kind !== 'card');
     return list.map((e, i) => [e, i]).sort((a, b) => isX(a[0]) - isX(b[0]) || a[1] - b[1]).map((x) => x[0]);
@@ -714,7 +771,7 @@
    * Returns ranked purchase plans by average best hand from a fresh deal.
    */
   function shopAdvise(shop, opts) {
-    opts = Object.assign({ samples: 160, margSamples: 24, seed: 777, maxPlan: 3, topForCombos: 6 }, opts || {});
+    opts = Object.assign({ samples: 160, sealSamples: 40, seed: 777, maxPlan: 3, topForCombos: 6, horizonHands: 12 }, opts || {});
     const base = { handSize: shop.handSize, discards: shop.discards, plays: shop.plays };
     const value = (build, deck) => buildValue(build, deck, base, opts.samples, opts.seed);
     const baseBuild = { hands: shop.build.hands, informants: shop.build.informants };
@@ -725,7 +782,7 @@
     function applyPlan(offerIdxs) {
       let build = { hands: baseBuild.hands.map((h) => ({ ...h })), informants: baseBuild.informants.slice() };
       let deck = shop.deck;
-      let moneyBonus = 0;
+      let moneyBonus = 0, sealGain = 0;
       const actions = [];
       // Lagers and Informants first, then seals so their targets suit the final build.
       const ordered = offerIdxs.slice().sort((a, b) => (shop.offers[a].kind === 'seal') - (shop.offers[b].kind === 'seal'));
@@ -757,21 +814,32 @@
             actions.push({ offer: oi, kind: 'seal', targets: [] });
             continue;
           }
-          // Targets are chosen once per offer against your current build, then reused in every plan.
-          if (!sealCache.has(oi)) sealCache.set(oi, chooseSealTargets(o.seal, shop.deck, baseBuild, base, opts.margSamples, opts.seed + 7 + oi));
-          const ch = sealCache.get(oi);
-          deck = applySeal(deck, o.seal, ch.targets);
-          actions.push({ offer: oi, kind: 'seal', targets: ch.targets });
+          // Seals are held and used later on cards in your hand. Their value per hand is the one-off
+          // boost to the hand you use them in, spread over the hands left in the run, plus the lasting
+          // effect of the changed cards staying in your deck (worked out once per offer).
+          if (!sealCache.has(oi)) {
+            const once = sealHandGain(o.seal, shop.deck, baseBuild, base, opts.sealSamples, opts.seed + 7 + oi);
+            let lasting = 0;
+            if (!o.seal.apply.destroy && !o.seal.apply.duplicate) {
+              const ch = chooseSealTargets(o.seal, shop.deck, baseBuild, base, 16, opts.seed + 11 + oi);
+              // Cards in hand when you use it are random, so count half of the best-case lasting gain.
+              lasting = 0.5 * Math.max(0, value(baseBuild, applySeal(shop.deck, o.seal, ch.targets)) - baseValue);
+            }
+            sealCache.set(oi, { once, perHand: once / Math.max(1, opts.horizonHands) + lasting });
+          }
+          const sv = sealCache.get(oi);
+          sealGain += sv.perHand;
+          actions.push({ offer: oi, kind: 'seal', hold: true, once: sv.once });
         }
       }
-      return { build, deck, actions, moneyBonus };
+      return { build, deck, actions, moneyBonus, sealGain };
     }
 
     const affordable = (idxs) => idxs.reduce((s, i) => s + (shop.offers[i].price || 0), 0) <= (shop.money || 0);
     const plans = [];
     const evalPlan = (idxs) => {
       const a = applyPlan(idxs);
-      const v = value(a.build, a.deck);
+      const v = value(a.build, a.deck) + a.sealGain;
       const cost = idxs.reduce((s, i) => s + (shop.offers[i].price || 0), 0);
       return { offers: idxs, cost, value: v, gain: v - baseValue, actions: a.actions, moneyBonus: a.moneyBonus };
     };
@@ -800,7 +868,7 @@
     SUITS, SUIT_ICONS, RANKS, rankLabel, cardValue, HANDS, INSIGNIAS, EMOTIONS, INFORMANTS, INFORMANT_BY_ID,
     HAND_TYPES: { HC, PAIR, TWO_PAIR, THREE, STRAIGHT, FLUSH, FULL_HOUSE, QUADS, STRAIGHT_FLUSH },
     evaluate, scorePlay, bestPlay, bestScore, advise, subsets, rng,
-    SEALS, SEAL_BY_ID, shopAdvise, buildValue, applySeal, modifyCard, chooseSealTargets,
+    SEALS, SEAL_BY_ID, shopAdvise, buildValue, applySeal, modifyCard, chooseSealTargets, sealOnHand,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Engine;
   else root.Engine = Engine;

@@ -74,4 +74,10 @@ const shop = E.shopAdvise({ deck: fullDeck, build, offers: [{ kind: 'lager', han
 assert.ok(shop.plans[0].gain > 0);
 const st = E.chooseSealTargets(E.SEAL_BY_ID.moonlightFervour, fullDeck, build, { handSize: 8, discards: 4, plays: 4 }, 10, 1);
 assert.ok(st.targets.every((t) => t.r < 11 || t.r === 14));
+// Seals go on hand cards: Moonlight Fervour turns 3 cards into Moons to finish a Flush
+const sh = [c(3, 3), c(7, 3), c(9, 3), c(5, 0), c(10, 2), c(2, 1), c(12, 0), c(6, 2)];
+const use = E.sealOnHand(E.SEAL_BY_ID.moonlightFervour, sh, ctx(), null);
+assert.strictEqual(use.mode, 'now');
+assert.strictEqual(use.after, 522);
+assert.ok(!use.targets.includes(6), 'suit seals skip face cards');
 console.log('All engine tests passed.');

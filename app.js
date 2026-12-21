@@ -569,7 +569,7 @@
           try {
             let result;
             if (type === 'shop') result = E.shopAdvise(payload, opts);
-            else result = E.chooseSealTargets(E.SEAL_BY_ID[payload.sealId], payload.deck, payload.build, payload.base, 40, 99);
+            else result = E.sealOnHand(E.SEAL_BY_ID[payload.sealId], payload.hand, payload.ctx, { deck: payload.deck, build: payload.build, base: payload.base });
             resolve(result);
           } catch (err) { reject(err); }
         }, 10);
@@ -663,32 +663,6 @@
     return [`${seal.name}: ${verb} `, cardsInline(targets)];
   }
 
-  // Applies a seal to the saved deck.
-  function applySealToDeck(seal, targets) {
-    const a = seal.apply;
-    for (const t of targets) {
-      const k = key(t.r, t.s);
-      const mi = isMod(t) ? state.deckMods.findIndex((m) => m.r === t.r && m.s === t.s && sameMod(m, t)) : -1;
-      if (a.destroy) {
-        state.deckComp[k] = Math.max(0, (state.deckComp[k] || 0) - 1);
-        if (mi >= 0) state.deckMods.splice(mi, 1);
-      } else if (a.duplicate) {
-        state.deckComp[k] = (state.deckComp[k] || 0) + 1;
-        if (isMod(t)) state.deckMods.push({ r: t.r, s: t.s, ins: t.ins || '', emo: t.emo || '' });
-      } else if (a.suit !== undefined) {
-        state.deckComp[k] = Math.max(0, (state.deckComp[k] || 0) - 1);
-        const k2 = key(t.r, a.suit);
-        state.deckComp[k2] = (state.deckComp[k2] || 0) + 1;
-        if (mi >= 0) state.deckMods[mi].s = a.suit;
-      } else {
-        const next = { r: t.r, s: t.s, ins: a.ins || t.ins || '', emo: a.emo || t.emo || '' };
-        if (mi >= 0) state.deckMods[mi] = next; else state.deckMods.push(next);
-      }
-    }
-    const wc = state.informants.find((e) => e.id === 'waxCollector');
-    if (wc) wc.count = (wc.count || 0) + 1;
-  }
-
   async function runShop() {
     const box = $('shopResult');
     if (!state.offers.length) { box.replaceChildren(el('p', { class: 'muted' }, 'Add the items on offer first.')); return; }
@@ -697,7 +671,9 @@
       : o.kind === 'seal' ? { kind: 'seal', seal: E.SEAL_BY_ID[o.id], price: o.price } : { kind: 'lager', hand: o.hand, price: o.price }));
     const payload = Object.assign({ deck: fullDeck(), build: engineBuild(), offers, money: state.money, maxInf: maxInformants() }, baseParams());
     let res;
-    try { res = await callWorker('shop', payload); } catch (err) { box.replaceChildren(el('p', { class: 'warn' }, 'Something went wrong: ' + err.message)); return; }
+    const lounge = LOUNGES.find((l) => l.id === state.lounge) || LOUNGES[0];
+    const roundsLeft = Math.max(1, lounge.rounds - state.roundNo);
+    try { res = await callWorker('shop', payload, { horizonHands: roundsLeft * state.playsPerRound }); } catch (err) { box.replaceChildren(el('p', { class: 'warn' }, 'Something went wrong: ' + err.message)); return; }
     const snapshot = state.offers.slice();
     box.replaceChildren();
     box.append(el('p', {}, 'Your average best hand right now: ', el('strong', {}, fmt(res.baseValue)), ' points.'));
@@ -711,7 +687,10 @@
           const rep = a.replaces && a.replaces.startsWith('own-') ? informantDef(state.informants[+a.replaces.slice(4)]) : null;
           return el('li', {}, `Buy ${offerName(o)}`, rep ? ` and sell ${rep.name} to make room` : '');
         }
-        return el('li', {}, ...sealActionText(E.SEAL_BY_ID[o.id], a.targets));
+        const seal = E.SEAL_BY_ID[o.id];
+        if (seal.apply.money) return el('li', {}, `Buy ${seal.name} and use it right away for extra Insider Info`);
+        return el('li', {}, `Buy ${seal.name} and hold it. Use it during a round on the cards this page picks`,
+          a.once > 0.5 ? ` (about +${fmt(a.once)} points on that hand)` : '', '.');
       });
       const pct = res.baseValue ? Math.round((p.gain / res.baseValue) * 100) : 0;
       box.append(el('div', { class: 'plan' + (n === 0 ? ' best' : '') },
@@ -733,14 +712,17 @@
         state.informants.push({ id: o.id, count: 0 });
       } else if (a.kind === 'seal') {
         const seal = E.SEAL_BY_ID[o.id];
-        if (!seal.apply.money) applySealToDeck(seal, a.targets);
+        if (!seal.apply.money) {
+          if (state.heldSeals.length < 2) state.heldSeals.push(o.id);
+          else flash(`You already hold 2 Wax Seals, so ${seal.name} wasn't added.`);
+        }
       }
     }
     state.informants = idealOrder(state.informants.filter((_, i) => !removeIdx.includes(i)));
     state.money = Math.max(0, state.money - p.cost + (p.moneyBonus || 0));
     const bought = new Set(p.offers.map((i) => snapshot[i]));
     state.offers = state.offers.filter((o) => !bought.has(o));
-    $('shopResult').replaceChildren(el('p', {}, 'Done. Your Informants, hand levels and deck are updated.'));
+    $('shopResult').replaceChildren(el('p', {}, 'Done. Your Informants and hand levels are updated, and any Wax Seals are in your held slots under Your hand.'));
     changed();
   }
 
@@ -748,16 +730,63 @@
     const id = state.heldSeals[i];
     const seal = E.SEAL_BY_ID[id];
     const box = $('heldResult');
-    box.replaceChildren(el('p', { class: 'muted' }, 'Testing every card…'));
+    if (!state.hand.length) { box.replaceChildren(el('p', { class: 'muted' }, 'Add the cards in your hand first. Seals go on cards you are holding.')); return; }
+    box.replaceChildren(el('p', { class: 'muted' }, 'Trying it on every card in your hand…'));
+    const es = engineState();
+    const ctx = { hands: es.hands, informants: es.informants, discardsLeft: es.discardsLeft, playsLeft: es.playsLeft };
     let res;
-    try { res = await callWorker('seal', { sealId: id, deck: fullDeck(), build: engineBuild(), base: baseParams() }); } catch (err) { box.replaceChildren(el('p', { class: 'warn' }, err.message)); return; }
+    try { res = await callWorker('sealHand', { sealId: id, hand: es.hand, ctx, deck: fullDeck(), build: engineBuild(), base: baseParams() }); } catch (err) { box.replaceChildren(el('p', { class: 'warn' }, err.message)); return; }
     box.replaceChildren();
-    if (!res.targets.length) { box.append(el('p', {}, `No card gains from ${seal.name} with your current build. Hold it for now.`)); return; }
+    const handSnap = state.hand.slice();
+    if (!res.targets.length) { box.append(el('p', {}, `No card in this hand gains from ${seal.name}. Hold it for a later hand.`)); return; }
+    const cards = res.targets.map((t) => handSnap[t]);
+    const why = res.mode === 'now'
+      ? el('p', {}, `Your best play goes from ${fmt(res.before)} to `, el('strong', {}, fmt(res.after)), ' points. Use it before you play.')
+      : el('p', {}, `It doesn't raise this hand's best play, but these are the cards in your hand where it helps most in later rounds.` + (res.mode === 'future' && seal.apply.destroy ? '' : ' You could also hold it for a better hand.'));
     box.append(el('div', { class: 'plan best' },
-      el('div', {}, ...sealActionText(seal, res.targets)),
-      el('p', { class: 'hint' }, 'Average gain for hands holding each card: ' + res.gains.map((g) => '+' + fmt(g)).join(', ') + ' points.'),
-      el('div', { class: 'row' }, el('button', { onclick: () => { applySealToDeck(seal, res.targets); state.heldSeals.splice(i, 1); box.replaceChildren(el('p', {}, 'Applied to your deck.')); changed(); } }, 'I used it there'))));
+      el('div', {}, ...sealActionText(seal, cards)),
+      why,
+      el('div', { class: 'row' }, el('button', { onclick: () => {
+        if (state.hand.length !== handSnap.length || handSnap.some((c, j) => c !== state.hand[j])) { flash('Your hand changed. Ask again.'); return; }
+        applySealToHand(seal, res.targets);
+        state.heldSeals.splice(i, 1);
+        box.replaceChildren(el('p', {}, `Used ${seal.name}.`));
+        changed();
+      } }, 'I used it there'))));
   }
+
+  // Applies a seal to cards in your hand (and keeps the saved deck in step).
+  function applySealToHand(seal, idxs) {
+    const a = seal.apply;
+    const removeIdx = [];
+    for (const i of idxs) {
+      const c = state.hand[i];
+      const k = key(c.r, c.s);
+      const mi = isMod(c) ? state.deckMods.findIndex((m) => m.r === c.r && m.s === c.s && sameMod(m, c)) : -1;
+      if (a.destroy) {
+        state.deckComp[k] = Math.max(0, (state.deckComp[k] || 0) - 1);
+        if (mi >= 0) state.deckMods.splice(mi, 1);
+        removeIdx.push(i);
+      } else if (a.duplicate) {
+        state.deckComp[k] = (state.deckComp[k] || 0) + 1;
+        if (isMod(c)) state.deckMods.push({ r: c.r, s: c.s, ins: c.ins || '', emo: c.emo || '' });
+      } else if (a.suit !== undefined) {
+        state.deckComp[k] = Math.max(0, (state.deckComp[k] || 0) - 1);
+        const k2 = key(c.r, a.suit);
+        state.deckComp[k2] = (state.deckComp[k2] || 0) + 1;
+        if (mi >= 0) state.deckMods[mi].s = a.suit;
+        c.s = a.suit;
+      } else {
+        if (a.ins) setCardMod(c, 'ins', a.ins);
+        if (a.emo) setCardMod(c, 'emo', a.emo);
+      }
+    }
+    state.hand = state.hand.filter((_, i) => !removeIdx.includes(i));
+    sortHand();
+    const wc = state.informants.find((e) => e.id === 'waxCollector');
+    if (wc) wc.count = (wc.count || 0) + 1;
+  }
+
 
   // ---------- Wiring ----------
 

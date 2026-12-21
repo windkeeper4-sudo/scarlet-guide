@@ -10,8 +10,9 @@ A small web page for the Scarlet Gambit card minigame in Silver Palace. Enter yo
 2. **Your hand:** tap cards in the grid to add them. Use the dropdown under a card to set its Insignia (Seize, Bellow, Sacrifice, Lurk and so on).
 3. **Informants:** all 72 known Informants are in the list, grouped by rarity. Add yours in the same top-to-bottom order as in game. "Sort them for me" moves × multipliers to the bottom. Informants that grow over a run (Wax Collector, Thief, Spy and so on) get a box for their current count. Anything missing can be added as a custom Informant.
 4. **Hand levels:** press + each time you buy a Lager, or type the Chips and Integrity the game shows.
-5. **Table Service:** between rounds, add what the shop offers and your Insider Info, then press **What should I buy?** It ranks single purchases and combinations of up to 3 by how much they raise your average best hand, says which Informant to sell when you're full, and picks the cards for each Wax Seal. **I bought this** applies it all. For seals you're already holding, **Where should I use it?** picks the cards.
-6. **What to do** shows the advice. After you act, press **I played this** or **I discarded these**, then tap the cards you drew. **Next round** resets the hand and deck.
+5. **Table Service:** between rounds, add what the shop offers and your Insider Info, then press **What should I buy?** It ranks single purchases and combinations of up to 3 by how much they raise your average best hand, and says which Informant to sell when you're full. Wax Seals are rated by the boost they give the hand you use them in (spread over the rest of the run) plus their lasting effect on your deck. **I bought this** applies it all and puts bought seals in your held slots.
+6. **Wax Seals you're holding** (under Your hand): during a round, press **Where should I use it?** It tries the seal on every allowed set of cards in your current hand and picks the one that most raises your best play. If none does, it picks the hand cards where the seal helps most in later rounds.
+7. **What to do** shows the advice. After you act, press **I played this** or **I discarded these**, then tap the cards you drew. **Next round** resets the hand and deck.
 
 Insider Info is tracked too: purchases are subtracted, and pressing **Next round** after clearing a round adds the payout (4, +1 per unused Play, +1 per 5 held up to 5, −1 from Lounge IV on, +4 with Silverium Insight; Bentham pays for leftover Plays and Discards instead of the holding bonus). Bind, Double Dealer and Professional Quaffer payouts aren't counted, so correct the number when they pay out.
 
@@ -36,7 +37,7 @@ Numbers come from community guides (Icy Veins, Silver Palace Meta, GMTreks, AllT
 - Informants that only affect money, hand size or discards have no score effect here. Change Hand size, Plays or Discards in the settings yourself.
 - Scoring follows Balatro-style rules: only the cards that make the hand score, Informants that say "with a Two Pair" also fire on Full Houses, and per-card effects fire for each scoring card.
 - Cards you give an Insignia or emotion are remembered as part of your deck, so draws and shop advice include them.
-- Shop advice measures the average best single play from a fresh deal. It doesn't count money effects or discards, and Wax Seal targets are picked for your current build.
+- Shop advice measures the average best single play from a fresh deal. It doesn't count money effects or discards.
 
 ## Running locally
 
