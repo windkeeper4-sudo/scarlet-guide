@@ -31,7 +31,7 @@
   // Display order for suits: Moon, Rose, Snowflake, Feather.
   const SUIT_ORDER = [3, 0, 2, 1];
   const suitRank = (s) => SUIT_ORDER.indexOf(s);
-  const sortHand = () => state.hand.sort((a, b) => suitRank(a.s) - suitRank(b.s) || b.r - a.r);
+  const sortHand = () => state.hand.sort((a, b) => (a.ins === 'chaos') - (b.ins === 'chaos') || suitRank(a.s) - suitRank(b.s) || b.r - a.r);
 
   const CUSTOM_TRIGGERS = [
     { v: 'always', label: 'Always', t: { kind: 'always' } },
@@ -68,9 +68,10 @@
 
   function defaultState() {
     return {
-      lounge: 'I', roundNo: 1, target: 120, scored: 0, playsLeft: 4, discardsLeft: 4,
+      lounge: 'I', roundNo: 1, target: 0, scored: 0, playsLeft: 4, discardsLeft: 4,
       hand: [], gone: {}, goneMods: [], deckComp: deckPreset('standard'), deckMods: [],
       money: 15, offers: [], heldSeals: [],
+      chaosCards: [], chaosGone: 0, v: 2,
       informants: [], levels: defaultLevels(),
       opponent: 'red', handSize: 8, playsPerRound: 4, discardsPerRound: 4, maxDiscard: 5,
       pickMode: 'hand',
@@ -95,6 +96,17 @@
       return e;
     }).filter((e) => e.custom || E.INFORMANT_BY_ID[e.id]);
     st.deckMods = st.deckMods || []; st.goneMods = st.goneMods || []; st.offers = st.offers || []; st.heldSeals = st.heldSeals || [];
+    st.chaosCards = st.chaosCards || []; st.chaosGone = st.chaosGone || 0;
+    // Chaos cards used to be stored as ordinary enhanced cards: move them to their own list.
+    st.deckMods = st.deckMods.filter((m) => {
+      if (m.ins !== 'chaos') return true;
+      const k = m.r + '-' + m.s;
+      st.deckComp[k] = Math.max(0, (st.deckComp[k] || 0) - 1);
+      st.chaosCards.push({ r: m.r, s: m.s, emo: m.emo || '' });
+      return false;
+    });
+    // Version 2: aim for the highest score by default (no target).
+    if (!st.v || st.v < 2) { st.target = 0; st.v = 2; }
     for (const c of st.hand || []) {
       if (c.ins && !E.INSIGNIAS[c.ins]) c.ins = c.ins === 'seize50' ? '' : '';
       if (!c.emo) c.emo = '';
@@ -126,7 +138,20 @@
     return entry.custom ? entry : E.INFORMANT_BY_ID[entry.id];
   }
 
-  function handCount(r, s) { return state.hand.filter((c) => c.r === r && c.s === s).length; }
+  const isChaosCard = (c) => c.ins === 'chaos';
+  function handCount(r, s) { return state.hand.filter((c) => c.r === r && c.s === s && !isChaosCard(c)).length; }
+  // Chaos cards have no rank or suit, so they are tracked in their own list.
+  const chaosInHand = () => state.hand.filter(isChaosCard).length;
+  const chaosLeft = () => Math.max(0, state.chaosCards.length - chaosInHand() - state.chaosGone);
+  function chaosPile() {
+    // Pick the Chaos cards not already in hand (matching emotions where known).
+    const left = state.chaosCards.slice();
+    for (const c of state.hand.filter(isChaosCard)) {
+      const i = left.findIndex((m) => (m.emo || '') === (c.emo || ''));
+      left.splice(i >= 0 ? i : 0, 1);
+    }
+    return left.slice(0, chaosLeft());
+  }
   function available(r, s) {
     const k = key(r, s);
     return (state.deckComp[k] || 0) - (state.gone[k] || 0) - handCount(r, s);
@@ -138,7 +163,7 @@
   // Enhanced copies of (r, s) still in the draw pile.
   function pileMods(r, s) {
     const left = modsFor(r, s).slice();
-    const used = state.hand.filter((c) => c.r === r && c.s === s && isMod(c)).concat(state.goneMods.filter((c) => c.r === r && c.s === s));
+    const used = state.hand.filter((c) => c.r === r && c.s === s && isMod(c) && !isChaosCard(c)).concat(state.goneMods.filter((c) => c.r === r && c.s === s));
     for (const u of used) { const i = left.findIndex((m) => sameMod(m, u)); if (i >= 0) left.splice(i, 1); }
     return left;
   }
@@ -152,6 +177,7 @@
       for (const m of mods) pile.push({ r, s, ins: m.ins || '', emo: m.emo || '' });
       for (let i = mods.length; i < n; i++) pile.push({ r, s, ins: '', emo: '' });
     }
+    for (const ch of chaosPile()) pile.push({ r: ch.r || 2, s: ch.s || 0, ins: 'chaos', emo: ch.emo || '' });
     return pile;
   }
 
@@ -164,12 +190,33 @@
       for (const m of mods) deck.push({ r, s, ins: m.ins || '', emo: m.emo || '' });
       for (let i = mods.length; i < n; i++) deck.push({ r, s, ins: '', emo: '' });
     }
+    for (const ch of state.chaosCards) deck.push({ r: ch.r || 2, s: ch.s || 0, ins: 'chaos', emo: ch.emo || '' });
     return deck;
   }
 
   // Keep deckMods in step when a card's Insignia or emotion is changed by hand.
   function setCardMod(c, field, value) {
     const before = { ins: c.ins || '', emo: c.emo || '' };
+    const wasChaos = before.ins === 'chaos';
+    const nowChaos = field === 'ins' ? value === 'chaos' : wasChaos;
+    if (wasChaos || nowChaos) {
+      const k = key(c.r, c.s);
+      if (wasChaos) {
+        const i = state.chaosCards.findIndex((m) => (m.emo || '') === before.emo);
+        state.chaosCards.splice(i >= 0 ? i : 0, 1);
+      }
+      if (wasChaos && !nowChaos) state.deckComp[k] = (state.deckComp[k] || 0) + 1;
+      if (!wasChaos && nowChaos) {
+        state.deckComp[k] = Math.max(0, (state.deckComp[k] || 0) - 1);
+        const mi = state.deckMods.findIndex((m) => m.r === c.r && m.s === c.s && sameMod(m, before));
+        if (mi >= 0) state.deckMods.splice(mi, 1);
+      }
+      c[field] = value;
+      if (nowChaos) { state.chaosCards.push({ r: c.r, s: c.s, emo: c.emo || '' }); return; }
+      if (!isMod(c)) return;
+      state.deckMods.push({ r: c.r, s: c.s, ins: c.ins || '', emo: c.emo || '' });
+      return;
+    }
     c[field] = value;
     const mods = state.deckMods;
     const i = mods.findIndex((m) => m.r === c.r && m.s === c.s && sameMod(m, before));
@@ -204,10 +251,17 @@
     $('playsLeft').value = state.playsLeft;
     $('discardsLeft').value = state.discardsLeft;
     const need = Math.max(0, state.target - state.scored);
+    const typical = targetFor(state.lounge, state.roundNo);
+    const th = $('typicalTarget');
+    th.replaceChildren();
+    if (typical && state.target !== typical) {
+      th.append(`This round's target is usually ${fmt(typical)}. `,
+        el('button', { class: 'mini wide', onclick: () => { state.target = typical; changed(); } }, 'Use it'));
+    }
     $('roundMoney').textContent = state.money + ' Insider Info';
     $('needed').textContent = state.target > 0
       ? (need === 0 ? 'Round cleared. Press Next round.' : 'You still need ' + fmt(need) + ' points.')
-      : 'No target set, so advice maximises points.';
+      : 'Going for the highest score.';
   }
 
   function renderHand() {
@@ -256,10 +310,45 @@
       }
       box.append(row);
     }
+    const nChaos = state.chaosCards.length;
+    const chaosRow = el('div', { class: 'picker-row' }, el('span', { class: 'suit-name chaos-name' }, '✦ Chaos'),
+      el('button', {
+        class: 'pick chaos-pick' + (chaosInHand() ? ' in-hand' : '') + (nChaos === 0 && state.pickMode !== 'edit' ? ' absent' : ''),
+        title: `Chaos cards: ${chaosLeft()} in draw pile, ${chaosInHand()} in hand, ${state.chaosGone} gone, ${nChaos} in deck`,
+        onclick: (e) => pickChaos(e.shiftKey ? -1 : 1),
+        oncontextmenu: (e) => { e.preventDefault(); pickChaos(-1); },
+      }, '✦ ' + chaosLeft() + '/' + nChaos),
+      el('span', { class: 'muted small chaos-hint' }, state.pickMode === 'edit' ? 'Tap to add a Chaos card to your deck (e.g. from Chaos Summoner).' : 'Tap when you draw a Chaos card.'));
+    box.append(chaosRow);
     const pile = drawPile().length;
-    const total = Object.values(state.deckComp).reduce((a, b) => a + b, 0);
+    const total = Object.values(state.deckComp).reduce((a, b) => a + b, 0) + nChaos;
     $('deckInfo').textContent = `Draw pile: ${pile} cards (deck ${total}).`;
     for (const r of document.querySelectorAll('input[name=pickMode]')) r.checked = r.value === state.pickMode;
+  }
+
+  function pickChaos(dir) {
+    if (state.pickMode === 'edit') {
+      if (dir > 0) state.chaosCards.push({ r: 0, s: 0, emo: '' });
+      else {
+        // Remove a Chaos card that isn't in hand.
+        if (chaosLeft() > 0 || state.chaosGone > 0) {
+          if (state.chaosGone > 0 && chaosLeft() === 0) state.chaosGone--;
+          state.chaosCards.splice(state.chaosCards.length - 1, 1);
+        }
+      }
+    } else if (state.pickMode === 'gone') {
+      if (dir < 0) state.chaosGone = Math.max(0, state.chaosGone - 1);
+      else if (chaosLeft() > 0) state.chaosGone++;
+    } else if (dir < 0 || chaosLeft() <= 0) {
+      const i = state.hand.findIndex(isChaosCard);
+      if (i >= 0) state.hand.splice(i, 1);
+    } else {
+      if (state.hand.length >= 12) return;
+      const ch = chaosPile()[0];
+      state.hand.push({ r: ch.r || 2, s: ch.s || 0, ins: 'chaos', emo: ch.emo || '' });
+      sortHand();
+    }
+    changed();
   }
 
   function pickCard(r, s, dir) {
@@ -526,6 +615,7 @@
     const removed = state.hand.filter((_, i) => set.has(i));
     state.hand = state.hand.filter((_, i) => !set.has(i));
     for (const c of removed) {
+      if (isChaosCard(c)) { state.chaosGone++; continue; }
       const k = key(c.r, c.s);
       state.gone[k] = (state.gone[k] || 0) + 1;
       if (isMod(c)) state.goneMods.push({ r: c.r, s: c.s, ins: c.ins || '', emo: c.emo || '' });
@@ -645,7 +735,8 @@
   function renderDeckMods() {
     const ul = $('deckMods');
     ul.replaceChildren();
-    if (!state.deckMods.length) { ul.append(el('li', { class: 'muted' }, 'None yet.')); return; }
+    if (state.chaosCards.length) ul.append(el('li', {}, el('span', {}, cardFace({ ins: 'chaos' }, 'small-card'), ` ${state.chaosCards.length} Chaos card${state.chaosCards.length > 1 ? 's' : ''}`)));
+    if (!state.deckMods.length) { if (!state.chaosCards.length) ul.append(el('li', { class: 'muted' }, 'None yet.')); return; }
     state.deckMods.forEach((m, i) => {
       const parts = [m.ins ? E.INSIGNIAS[m.ins] && E.INSIGNIAS[m.ins].name : '', m.emo ? E.EMOTIONS[m.emo] && E.EMOTIONS[m.emo].name : ''].filter(Boolean).join(' + ');
       ul.append(el('li', {}, el('span', {}, cardFace(m, 'small-card'), ' ', parts),
@@ -761,6 +852,12 @@
     const removeIdx = [];
     for (const i of idxs) {
       const c = state.hand[i];
+      if (isChaosCard(c) && (a.destroy || a.duplicate)) {
+        const ci = state.chaosCards.findIndex((m) => (m.emo || '') === (c.emo || ''));
+        if (a.destroy) { state.chaosCards.splice(ci >= 0 ? ci : 0, 1); removeIdx.push(i); }
+        else state.chaosCards.push({ r: c.r, s: c.s, emo: c.emo || '' });
+        continue;
+      }
       const k = key(c.r, c.s);
       const mi = isMod(c) ? state.deckMods.findIndex((m) => m.r === c.r && m.s === c.s && sameMod(m, c)) : -1;
       if (a.destroy) {
@@ -808,13 +905,8 @@
     $(id).addEventListener('change', (e) => { state[field] = Math.max(0, Math.floor(+e.target.value || 0)); if (after) after(); changed(); });
   }
 
-  $('lounge').addEventListener('change', (e) => {
-    state.lounge = e.target.value;
-    const t = targetFor(state.lounge, state.roundNo);
-    if (t) state.target = t;
-    changed();
-  });
-  bindNumber('roundNo', 'roundNo', () => { state.roundNo = Math.max(1, state.roundNo); const t = targetFor(state.lounge, state.roundNo); if (t) state.target = t; });
+  $('lounge').addEventListener('change', (e) => { state.lounge = e.target.value; changed(); });
+  bindNumber('roundNo', 'roundNo', () => { state.roundNo = Math.max(1, state.roundNo); });
   bindNumber('target', 'target');
   bindNumber('scored', 'scored');
   bindNumber('playsLeft', 'playsLeft');
@@ -840,7 +932,8 @@
   }
 
   $('newRound').addEventListener('click', () => {
-    const cleared = state.target > 0 && state.scored >= state.target;
+    // With no target set, pressing Next round means you won the round.
+    const cleared = state.target > 0 ? state.scored >= state.target : true;
     let payMsg = '';
     if (cleared) {
       const pay = roundPayout();
@@ -848,13 +941,12 @@
       payMsg = ` +${pay.total} Insider Info (${pay.parts.map((p) => p[0] + ' ' + (p[1] > 0 ? '+' : '') + p[1]).join(', ')}).`;
     }
     state.roundNo += 1;
-    const t = targetFor(state.lounge, state.roundNo);
-    if (t) state.target = t;
+    state.target = 0;
     state.scored = 0;
     state.playsLeft = state.playsPerRound;
     state.discardsLeft = state.discardsPerRound;
     state.hand = [];
-    state.gone = {}; state.goneMods = [];
+    state.gone = {}; state.goneMods = []; state.chaosGone = 0;
     changed();
     flash('New round: deck reshuffled.' + payMsg + ' Add your new hand.');
   });
@@ -903,12 +995,13 @@
     state.discardsPerRound = o.discards;
     state.deckComp = deckPreset(o.deck);
     state.deckMods = [];
-    state.gone = {}; state.goneMods = [];
+    state.chaosCards = [];
+    state.gone = {}; state.goneMods = []; state.chaosGone = 0;
     state.hand = [];
     state.playsLeft = Math.min(state.playsLeft, o.plays);
     changed();
   });
-  $('resetDeck').addEventListener('click', () => { state.deckComp = deckPreset(opponent().deck); state.deckMods = []; state.gone = {}; state.goneMods = []; changed(); });
+  $('resetDeck').addEventListener('click', () => { state.deckComp = deckPreset(opponent().deck); state.deckMods = []; state.chaosCards = []; state.gone = {}; state.goneMods = []; state.chaosGone = 0; changed(); });
   $('resetLevels').addEventListener('click', () => { state.levels = defaultLevels(); changed(); });
   $('resetAll').addEventListener('click', () => {
     if (!confirm('Reset everything, including Informants and hand levels?')) return;

@@ -24,8 +24,8 @@
         <label>Round
           <input id="roundNo" type="number" min="1" max="20" value="1">
         </label>
-        <label>Target score
-          <input id="target" type="number" min="0" step="1" value="120">
+        <label>Target score (optional)
+          <input id="target" type="number" min="0" step="1" value="0" placeholder="0 = highest score">
         </label>
         <label>Score so far
           <input id="scored" type="number" min="0" step="1" value="0">
@@ -42,6 +42,7 @@
         <span id="roundMoney" class="muted" title="Edit it in the Table Service panel"></span>
         <button id="newRound" class="secondary">Next round</button>
       </div>
+      <p id="typicalTarget" class="hint"></p>
     </section>
 
     <section class="panel" id="hand-panel">

@@ -6,8 +6,8 @@ A small web page for the Scarlet Gambit card minigame in Silver Palace. Enter yo
 
 ## How to use it
 
-1. **Round:** pick your Lounge and round. The target score fills in for Lounges I to IV; type it yourself on V and up. Keep Plays left and Discards left in sync with the game.
-2. **Your hand:** tap cards in the grid to add them. Use the dropdown under a card to set its Insignia (Seize, Bellow, Sacrifice, Lurk and so on).
+1. **Round:** by default the advice goes for the highest score. You can type a target score, or press **Use it** to fill in the usual target for your Lounge and round (I to IV). With a target, it won't spend Discards chasing points you don't need. Keep Plays left and Discards left in sync with the game.
+2. **Your hand:** tap cards in the grid to add them. Chaos cards have their own button under the grid, because they have no rank or suit. Setting Chaos on a card moves it there, and in Edit deck mode the button adds a new Chaos card (for Chaos Summoner). Use the dropdown under a card to set its Insignia (Seize, Bellow, Sacrifice, Lurk and so on).
 3. **Informants:** all 72 known Informants are in the list, grouped by rarity. Add yours in the same top-to-bottom order as in game. "Sort them for me" moves × multipliers to the bottom. Informants that grow over a run (Wax Collector, Thief, Spy and so on) get a box for their current count. Anything missing can be added as a custom Informant.
 4. **Hand levels:** press + each time you buy a Lager, or type the Chips and Integrity the game shows.
 5. **Table Service:** between rounds, add what the shop offers and your Insider Info, then press **What should I buy?** It ranks single purchases and combinations of up to 3 by how much they raise your average best hand, and says which Informant to sell when you're full. Wax Seals are rated by the boost they give the hand you use them in (spread over the rest of the run) plus their lasting effect on your deck. **I bought this** applies it all and puts bought seals in your held slots.
