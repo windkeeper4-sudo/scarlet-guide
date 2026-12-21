@@ -134,6 +134,8 @@
   const opponent = () => OPPONENTS.find((o) => o.id === state.opponent) || OPPONENTS[0];
   const maxInformants = () => opponent().maxInf;
 
+  const informantsAZ = () => E.INFORMANTS.slice().sort((a, b) => a.name.localeCompare(b.name));
+
   function informantDef(entry) {
     return entry.custom ? entry : E.INFORMANT_BY_ID[entry.id];
   }
@@ -288,7 +290,7 @@
     box.replaceChildren();
     for (const s of SUIT_ORDER) {
       const row = el('div', { class: 'picker-row' }, el('span', { class: 'suit-name suit-' + s }, E.SUIT_ICONS[s] + ' ' + E.SUITS[s]));
-      for (const r of E.RANKS) {
+      for (const r of E.RANKS.slice().reverse()) {
         const k = key(r, s);
         const comp = state.deckComp[k] || 0;
         const av = available(r, s);
@@ -406,13 +408,7 @@
     }
     const sel = $('addInformant');
     if (!sel.options.length) {
-      for (const rar of ['Common', 'Rare', 'Epic', 'Supreme']) {
-        const g = el('optgroup', { label: rar });
-        for (const inf of E.INFORMANTS.filter((i) => i.rarity === rar).sort((a, b) => a.name.localeCompare(b.name))) {
-          g.append(el('option', { value: inf.id }, inf.name + ' (' + inf.price + '): ' + inf.desc));
-        }
-        sel.append(g);
-      }
+      for (const inf of informantsAZ()) sel.append(el('option', { value: inf.id }, inf.name + ' (' + inf.rarity + ', ' + inf.price + '): ' + inf.desc));
     }
     const ct = $('cTrigger');
     if (!ct.options.length) for (const t of CUSTOM_TRIGGERS) ct.append(el('option', { value: t.v }, t.label));
@@ -693,22 +689,13 @@
 
   function renderShop() {
     $('money').value = state.money;
-    const sel = $('addOffer');
-    if (!sel.options.length) {
-      for (const rar of ['Common', 'Rare', 'Epic', 'Supreme']) {
-        const g = el('optgroup', { label: 'Informants: ' + rar });
-        for (const inf of E.INFORMANTS.filter((i) => i.rarity === rar).sort((a, b) => a.name.localeCompare(b.name))) g.append(el('option', { value: 'informant:' + inf.id }, inf.name + ': ' + inf.desc));
-        sel.append(g);
-      }
-      const gs = el('optgroup', { label: 'Wax Seals' });
-      for (const w of E.SEALS) gs.append(el('option', { value: 'seal:' + w.id }, w.name + ': ' + w.desc));
-      sel.append(gs);
-      const gl = el('optgroup', { label: 'Lagers' });
-      E.HANDS.forEach((h, i) => gl.append(el('option', { value: 'lager:' + i }, h.lager + ' Lager (' + h.name + ')')));
-      sel.append(gl);
+    if (!$('offerInformant').options.length) {
+      for (const inf of informantsAZ()) $('offerInformant').append(el('option', { value: inf.id }, inf.name + ' (' + inf.price + '): ' + inf.desc));
+      for (const w of E.SEALS.slice().sort((a, b) => a.name.localeCompare(b.name))) $('offerSeal').append(el('option', { value: w.id }, w.name + ' (' + w.price + '): ' + w.desc));
+      E.HANDS.forEach((h, i) => $('offerLager').append(el('option', { value: i }, h.lager + ' Lager (' + h.name + ')')));
     }
     const held = $('addHeld');
-    if (!held.options.length) for (const w of E.SEALS) held.append(el('option', { value: w.id }, w.name + ': ' + w.desc));
+    if (!held.options.length) for (const w of E.SEALS.slice().sort((a, b) => a.name.localeCompare(b.name))) held.append(el('option', { value: w.id }, w.name + ': ' + w.desc));
 
     const list = $('offers');
     list.replaceChildren();
@@ -1009,11 +996,18 @@
   });
 
   $('money').addEventListener('change', (e) => { state.money = Math.max(0, Math.floor(+e.target.value || 0)); changed(); });
-  $('addOfferBtn').addEventListener('click', () => {
-    const [kind, id] = $('addOffer').value.split(':');
-    if (kind === 'informant') state.offers.push({ kind, id, price: E.INFORMANT_BY_ID[id].price || 5 });
-    else if (kind === 'seal') state.offers.push({ kind, id, price: E.SEAL_BY_ID[id].price });
-    else state.offers.push({ kind: 'lager', hand: +id, price: 3 });
+  $('offerInformantBtn').addEventListener('click', () => {
+    const id = $('offerInformant').value;
+    state.offers.push({ kind: 'informant', id, price: E.INFORMANT_BY_ID[id].price || 5 });
+    changed();
+  });
+  $('offerSealBtn').addEventListener('click', () => {
+    const id = $('offerSeal').value;
+    state.offers.push({ kind: 'seal', id, price: E.SEAL_BY_ID[id].price });
+    changed();
+  });
+  $('offerLagerBtn').addEventListener('click', () => {
+    state.offers.push({ kind: 'lager', hand: +$('offerLager').value, price: 3 });
     changed();
   });
   $('clearOffers').addEventListener('click', () => { state.offers = []; $('shopResult').replaceChildren(); changed(); });

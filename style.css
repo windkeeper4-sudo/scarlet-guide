@@ -174,3 +174,7 @@ footer { color: var(--muted); font-size: .8rem; padding: 10px 20px 30px; text-al
 .chaos-hint { margin-left: 8px; }
 .seal-alert { border: 1px solid var(--accent-2); background: #3a2a12; border-radius: 10px; padding: 10px; margin-bottom: 12px; }
 .seal-alert .card { width: 30px; height: 40px; font-size: .78rem; }
+.offer-pickers { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.offer-pickers label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); }
+.row.tight { margin-top: 0; flex-wrap: nowrap; }
+.row.tight select { flex: 1; min-width: 0; }
