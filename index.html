@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scarlet Gambit Advisor</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8C%B9%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+  <header>
+    <h1>Scarlet Gambit Advisor</h1>
+    <p class="sub">Pick your hand and your items. It tells you the best play, or which cards to discard.</p>
+  </header>
+
+  <main>
+    <div class="left">
+    <section class="panel" id="round-panel">
+      <h2>Round</h2>
+      <div class="grid-form">
+        <label>Lounge
+          <select id="lounge"></select>
+        </label>
+        <label>Round
+          <input id="roundNo" type="number" min="1" max="20" value="1">
+        </label>
+        <label>Target score
+          <input id="target" type="number" min="0" step="1" value="120">
+        </label>
+        <label>Score so far
+          <input id="scored" type="number" min="0" step="1" value="0">
+        </label>
+        <label>Plays left
+          <input id="playsLeft" type="number" min="0" max="10" value="4">
+        </label>
+        <label>Discards left
+          <input id="discardsLeft" type="number" min="0" max="10" value="4">
+        </label>
+      </div>
+      <div class="row">
+        <span id="needed" class="needed"></span>
+        <button id="newRound" class="secondary">Next round</button>
+      </div>
+    </section>
+
+    <section class="panel" id="hand-panel">
+      <h2>Your hand <span id="handCount" class="muted"></span></h2>
+      <div id="hand" class="hand"></div>
+      <p class="hint">Tap cards below to add them. Use the dropdown on a card to set its Insignia.</p>
+      <div class="row picker-modes" role="radiogroup" aria-label="What tapping a card does">
+        <label><input type="radio" name="pickMode" value="hand" checked> Add to hand</label>
+        <label><input type="radio" name="pickMode" value="gone"> Mark as already played or discarded</label>
+        <label><input type="radio" name="pickMode" value="edit"> Edit deck (tap +1, shift-tap or right-click −1)</label>
+      </div>
+      <div id="picker" class="picker"></div>
+      <div class="row">
+        <button id="clearHand" class="secondary">Clear hand</button>
+        <span id="deckInfo" class="muted"></span>
+      </div>
+    </section>
+
+    <section class="panel" id="items-panel">
+      <h2>Informants <span class="muted">(top to bottom, max <span id="infMax">5</span>)</span></h2>
+      <ol id="informants" class="informants"></ol>
+      <div class="row">
+        <select id="addInformant"></select>
+        <button id="addInformantBtn">Add</button>
+      </div>
+      <details>
+        <summary>Add a custom Informant</summary>
+        <div class="grid-form custom">
+          <label>Name <input id="cName" type="text" placeholder="e.g. Feather Crown"></label>
+          <label>Effect
+            <select id="cEffect">
+              <option value="int">+ Integrity</option>
+              <option value="chips">+ Chips</option>
+              <option value="xint">× Integrity</option>
+            </select>
+          </label>
+          <label>Amount <input id="cAmount" type="number" step="0.1" value="3"></label>
+          <label>When
+            <select id="cTrigger"></select>
+          </label>
+        </div>
+        <button id="cAdd">Add custom Informant</button>
+      </details>
+    </section>
+
+    <section class="panel" id="levels-panel">
+      <h2>Hand levels (Lagers)</h2>
+      <p class="hint">Match the Chips and Integrity to what the game shows. The + button adds one Lager level using the per-level gain in the last column (marked * where it's a guess, so check it in game).</p>
+      <table class="levels">
+        <thead><tr><th>Hand</th><th>Lvl</th><th>Chips</th><th>Integrity</th><th>Per Lager</th></tr></thead>
+        <tbody id="levels"></tbody>
+      </table>
+      <button id="resetLevels" class="secondary">Reset to level 1</button>
+    </section>
+
+    <section class="panel" id="settings-panel">
+      <h2>Opponent and deck</h2>
+      <div class="grid-form">
+        <label>Opponent
+          <select id="opponent"></select>
+        </label>
+        <label>Hand size
+          <input id="handSize" type="number" min="1" max="12" value="8">
+        </label>
+        <label>Plays per round
+          <input id="playsPerRound" type="number" min="1" max="10" value="4">
+        </label>
+        <label>Discards per round
+          <input id="discardsPerRound" type="number" min="0" max="10" value="4">
+        </label>
+        <label>Max cards per discard
+          <input id="maxDiscard" type="number" min="1" max="8" value="5">
+        </label>
+      </div>
+      <div class="row">
+        <button id="resetDeck" class="secondary">Reset deck for this opponent</button>
+        <button id="resetAll" class="danger">Reset everything</button>
+      </div>
+      <p class="hint">If you used suit Wax Seals or lost cards to Sacrifice, use "Edit deck" above so the draw odds stay right.</p>
+    </section>
+    </div>
+    <div class="right">
+      <section class="panel result" id="result-panel">
+        <h2>What to do</h2>
+        <div id="result"><p class="muted">Add your cards to get advice.</p></div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <p>Fan-made helper. Numbers come from community guides and may not match every game patch. Discard odds are estimated by simulating thousands of redraws from your remaining deck.</p>
+  </footer>
+
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
