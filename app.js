@@ -199,6 +199,7 @@
     $('playsLeft').value = state.playsLeft;
     $('discardsLeft').value = state.discardsLeft;
     const need = Math.max(0, state.target - state.scored);
+    $('roundMoney').textContent = state.money + ' Insider Info';
     $('needed').textContent = state.target > 0
       ? (need === 0 ? 'Round cleared. Press Next round.' : 'You still need ' + fmt(need) + ' points.')
       : 'No target set, so advice maximises points.';
@@ -788,7 +789,29 @@
   bindNumber('discardsPerRound', 'discardsPerRound');
   bindNumber('maxDiscard', 'maxDiscard', () => { state.maxDiscard = Math.max(1, state.maxDiscard); });
 
+  // Insider Info for winning a round: 4, +1 per unused Play, +1 per 5 held (max 5).
+  // Lounge IV and up pay 1 less. Bentham turns leftover Plays and Discards into Insider Info instead of the holding bonus.
+  function roundPayout() {
+    const parts = [['win', 4]];
+    if (state.opponent === 'bentham') {
+      parts.push(['unused Plays', state.playsLeft], ['unused Discards', state.discardsLeft]);
+    } else {
+      parts.push(['unused Plays', state.playsLeft], ['holding bonus', Math.min(5, Math.floor(state.money / 5))]);
+    }
+    if (['IV', 'V', 'VI', 'VII', 'VIII'].includes(state.lounge)) parts.push(['Lounge penalty', -1]);
+    if (state.informants.some((e) => e.id === 'silverium')) parts.push(['Silverium Insight', 4]);
+    const total = Math.max(0, parts.reduce((t, p) => t + p[1], 0));
+    return { total, parts: parts.filter((p) => p[1]) };
+  }
+
   $('newRound').addEventListener('click', () => {
+    const cleared = state.target > 0 && state.scored >= state.target;
+    let payMsg = '';
+    if (cleared) {
+      const pay = roundPayout();
+      state.money += pay.total;
+      payMsg = ` +${pay.total} Insider Info (${pay.parts.map((p) => p[0] + ' ' + (p[1] > 0 ? '+' : '') + p[1]).join(', ')}).`;
+    }
     state.roundNo += 1;
     const t = targetFor(state.lounge, state.roundNo);
     if (t) state.target = t;
@@ -798,7 +821,7 @@
     state.hand = [];
     state.gone = {}; state.goneMods = [];
     changed();
-    flash('New round: deck reshuffled. Add your new hand.');
+    flash('New round: deck reshuffled.' + payMsg + ' Add your new hand.');
   });
 
   for (const r of document.querySelectorAll('input[name=pickMode]')) {

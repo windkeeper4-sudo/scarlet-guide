@@ -13,6 +13,8 @@ A small web page for the Scarlet Gambit card minigame in Silver Palace. Enter yo
 5. **Table Service:** between rounds, add what the shop offers and your Insider Info, then press **What should I buy?** It ranks single purchases and combinations of up to 3 by how much they raise your average best hand, says which Informant to sell when you're full, and picks the cards for each Wax Seal. **I bought this** applies it all. For seals you're already holding, **Where should I use it?** picks the cards.
 6. **What to do** shows the advice. After you act, press **I played this** or **I discarded these**, then tap the cards you drew. **Next round** resets the hand and deck.
 
+Insider Info is tracked too: purchases are subtracted, and pressing **Next round** after clearing a round adds the payout (4, +1 per unused Play, +1 per 5 held up to 5, −1 from Lounge IV on, +4 with Silverium Insight; Bentham pays for leftover Plays and Discards instead of the holding bonus). Bind, Double Dealer and Professional Quaffer payouts aren't counted, so correct the number when they pay out.
+
 Everything is saved in your browser, so a refresh keeps your run.
 
 ## How the advice works
