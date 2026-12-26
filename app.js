@@ -68,7 +68,7 @@
 
   function defaultState() {
     return {
-      lounge: 'I', roundNo: 1, target: 0, scored: 0, playsLeft: 4, discardsLeft: 4,
+      lounge: 'I', roundNo: 1, target: TARGETS_I[0], scored: 0, playsLeft: 4, discardsLeft: 4,
       hand: [], gone: {}, goneMods: [], deckComp: deckPreset('standard'), deckMods: [],
       money: 15, offers: [], heldSeals: [],
       chaosCards: [], chaosGone: 0, v: 2,
@@ -107,6 +107,8 @@
     });
     // Version 2: aim for the highest score by default (no target).
     if (!st.v || st.v < 2) { st.target = 0; st.v = 2; }
+    // Version 3: the target follows the known minimum for the lounge and round.
+    if (st.v < 3) { if (!st.target) st.target = targetFor(st.lounge, st.roundNo) || 0; st.v = 3; }
     for (const c of st.hand || []) {
       if (c.ins && !E.INSIGNIAS[c.ins]) c.ins = c.ins === 'seize50' ? '' : '';
       if (!c.emo) c.emo = '';
@@ -275,8 +277,10 @@
     const th = $('typicalTarget');
     th.replaceChildren();
     if (typical && state.target !== typical) {
-      th.append(`This round's target is usually ${fmt(typical)}. `,
+      th.append(`The minimum to clear this round is usually ${fmt(typical)}. `,
         el('button', { class: 'mini wide', onclick: () => { state.target = typical; changed(); } }, 'Use it'));
+    } else if (!typical && state.target === 0) {
+      th.append('No known minimum for this lounge and round. Enter the target from the game to aim for it.');
     }
     $('roundMoney').textContent = state.money + ' Insider Info';
     $('needed').textContent = state.target > 0
@@ -961,8 +965,8 @@
     $(id).addEventListener('change', (e) => { state[field] = Math.max(0, Math.floor(+e.target.value || 0)); if (after) after(); changed(); });
   }
 
-  $('lounge').addEventListener('change', (e) => { state.lounge = e.target.value; changed(); });
-  bindNumber('roundNo', 'roundNo', () => { state.roundNo = Math.max(1, state.roundNo); });
+  $('lounge').addEventListener('change', (e) => { state.lounge = e.target.value; state.target = targetFor(state.lounge, state.roundNo) || 0; changed(); });
+  bindNumber('roundNo', 'roundNo', () => { state.roundNo = Math.max(1, state.roundNo); state.target = targetFor(state.lounge, state.roundNo) || 0; });
   bindNumber('target', 'target');
   bindNumber('scored', 'scored');
   bindNumber('playsLeft', 'playsLeft');
@@ -997,7 +1001,8 @@
       payMsg = ` +${pay.total} Insider Info (${pay.parts.map((p) => p[0] + ' ' + (p[1] > 0 ? '+' : '') + p[1]).join(', ')}).`;
     }
     state.roundNo += 1;
-    state.target = 0;
+    state.target = targetFor(state.lounge, state.roundNo) || 0;
+    resetTableService();
     state.scored = 0;
     state.playsLeft = state.playsPerRound;
     state.discardsLeft = state.discardsPerRound;
@@ -1043,7 +1048,13 @@
     state.offers.push({ kind: 'lager', hand: +$('offerLager').value, price: 3 });
     changed();
   });
-  $('clearOffers').addEventListener('click', () => { state.offers = []; $('shopResult').replaceChildren(); changed(); });
+  // Table Service offers change every round, so clear what was entered and put the menus back to their first item.
+  function resetTableService() {
+    state.offers = [];
+    $('shopResult').replaceChildren();
+    for (const id of ['offerInformant', 'offerSeal', 'offerLager']) $(id).selectedIndex = 0;
+  }
+  $('clearOffers').addEventListener('click', () => { resetTableService(); changed(); });
   $('shopGo').addEventListener('click', runShop);
   $('addHeldBtn').addEventListener('click', () => {
     if (state.heldSeals.length >= 2) { flash('You can only hold 2 Wax Seals.'); return; }
