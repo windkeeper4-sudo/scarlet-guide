@@ -17,6 +17,7 @@
     <div class="header-inner">
       <h1>Scarlet Gambit Advisor</h1>
       <p class="sub">Enter your hand and what you own to see the best play, the best discard and what to buy at Table Service</p>
+      <button id="resetAll" class="danger reset-all">Reset everything</button>
     </div>
   </header>
 
@@ -51,6 +52,33 @@
       </div>
       <p id="typicalTarget" class="hint"></p>
     </section>
+
+    <details class="panel collapsible" id="settings-panel">
+      <summary><h2>Opponent and deck</h2><span id="settingsSummary" class="muted"></span></summary>
+      <div class="grid-form">
+        <label>Opponent
+          <select id="opponent"></select>
+        </label>
+        <label>Hand size
+          <input id="handSize" type="number" min="1" max="12" value="8">
+        </label>
+        <label>Plays per round
+          <input id="playsPerRound" type="number" min="1" max="10" value="4">
+        </label>
+        <label>Discards per round
+          <input id="discardsPerRound" type="number" min="0" max="10" value="4">
+        </label>
+        <label>Max cards per discard
+          <input id="maxDiscard" type="number" min="1" max="8" value="5">
+        </label>
+      </div>
+      <div class="row">
+        <button id="resetDeck" class="secondary">Reset deck for this opponent</button>
+      </div>
+      <h3>Enhanced cards in your deck</h3>
+      <ul id="deckMods" class="offers"></ul>
+      <p class="hint">Cards with an Insignia or emotion. They're added automatically when you set one on a card in your hand or use a Wax Seal through the shop panel. If you lost cards to Sacrifice, use "Edit deck" in Your hand so the draw odds stay right.</p>
+    </details>
 
     <section class="panel" id="hand-panel">
       <h2>Your hand <span id="handCount" class="muted"></span></h2>
@@ -141,33 +169,6 @@
       <button id="resetLevels" class="secondary">Reset to level 1</button>
     </section>
 
-    <section class="panel" id="settings-panel">
-      <h2>Opponent and deck</h2>
-      <div class="grid-form">
-        <label>Opponent
-          <select id="opponent"></select>
-        </label>
-        <label>Hand size
-          <input id="handSize" type="number" min="1" max="12" value="8">
-        </label>
-        <label>Plays per round
-          <input id="playsPerRound" type="number" min="1" max="10" value="4">
-        </label>
-        <label>Discards per round
-          <input id="discardsPerRound" type="number" min="0" max="10" value="4">
-        </label>
-        <label>Max cards per discard
-          <input id="maxDiscard" type="number" min="1" max="8" value="5">
-        </label>
-      </div>
-      <div class="row">
-        <button id="resetDeck" class="secondary">Reset deck for this opponent</button>
-        <button id="resetAll" class="danger">Reset everything</button>
-      </div>
-      <h3>Enhanced cards in your deck</h3>
-      <ul id="deckMods" class="offers"></ul>
-      <p class="hint">Cards with an Insignia or emotion. They're added automatically when you set one on a card in your hand or use a Wax Seal through the shop panel. If you lost cards to Sacrifice, use "Edit deck" above so the draw odds stay right.</p>
-    </section>
     </div>
     <div class="right">
       <section class="panel result" id="result-panel">

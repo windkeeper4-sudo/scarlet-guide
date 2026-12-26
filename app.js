@@ -489,6 +489,7 @@
     $('playsPerRound').value = state.playsPerRound;
     $('discardsPerRound').value = state.discardsPerRound;
     $('maxDiscard').value = state.maxDiscard;
+    $('settingsSummary').textContent = opponent().name.split(' (')[0] + ', ' + state.handSize + ' cards, ' + state.playsPerRound + ' Plays, ' + state.discardsPerRound + ' Discards';
   }
 
   // ---------- Advice ----------
@@ -1062,6 +1063,15 @@
     state.hand = [];
     state.playsLeft = Math.min(state.playsLeft, o.plays);
     changed();
+  });
+  // Opponent and deck starts closed and closes again when you tap anywhere outside it.
+  const settingsPanel = $('settings-panel');
+  settingsPanel.open = false;
+  document.addEventListener('pointerdown', (e) => {
+    if (settingsPanel.open && !settingsPanel.contains(e.target)) settingsPanel.open = false;
+  });
+  document.addEventListener('focusin', (e) => {
+    if (settingsPanel.open && !settingsPanel.contains(e.target)) settingsPanel.open = false;
   });
   $('resetDeck').addEventListener('click', () => { state.deckComp = deckPreset(opponent().deck); state.deckMods = []; state.chaosCards = []; state.gone = {}; state.goneMods = []; state.chaosGone = 0; changed(); });
   $('resetLevels').addEventListener('click', () => { state.levels = defaultLevels(); changed(); });
