@@ -6,18 +6,21 @@
 
   // ---------- Reference data ----------
 
-  const TARGETS_I = [120, 225, 300, 1000, 1500, 2000];
-  const TARGETS_II_IV = [150, 225, 300, 1000, 1500, 2000, 3000, 4500, 6000, 7000, 10500, 14000, 16000];
+  // Minimum score to clear each round (Lone Thorn table, release 1.0; nuada.app and tooltip.gg agree).
+  const T_EARLY = [150, 225, 300, 1000, 1500, 2000, 3000, 4500, 6000, 7000, 10500, 14000, 16000, 24000, 32000, 35000, 52500, 70000, 75000, 112500];
+  const T_MID = [150, 225, 300, 1100, 1650, 2200, 3500, 5250, 7000, 8000, 12000, 16000, 20000, 30000, 40000, 43000, 64500, 86000, 95000, 142500, 190000, 210000, 315000, 420000];
+  const T_VIII = [150, 225, 300, 1500, 2250, 3000, 4000, 6000, 8000, 10000, 15000, 20000, 25000, 37500, 50000, 60000, 90000, 120000, 110000, 165000, 220000, 230000, 345000, 460000];
   const LOUNGES = [
-    { id: 'I', name: "I · Outsiders' Hall", rounds: 6, targets: TARGETS_I },
-    { id: 'II', name: 'II · Public Parlour', rounds: 8, targets: TARGETS_II_IV },
-    { id: 'III', name: 'III · Silent Corridor', rounds: 10, targets: TARGETS_II_IV },
-    { id: 'IV', name: 'IV · Contender Lounge', rounds: 12, targets: TARGETS_II_IV },
-    { id: 'V', name: 'V · Round Table Hall', rounds: 12, targets: null },
-    { id: 'VI', name: 'VI · Velvet Chamber', rounds: 12, targets: null },
-    { id: 'VII', name: 'VII · Candlelit Dais', rounds: 12, targets: null },
-    { id: 'VIII', name: 'VIII · Scarlet Depths', rounds: 12, targets: null },
+    { id: 'I', name: "I · Outsiders' Hall", targets: [120, 225, 300, 1000, 1500, 2000] },
+    { id: 'II', name: 'II · Public Parlour', targets: T_EARLY.slice(0, 8) },
+    { id: 'III', name: 'III · Silent Corridor', targets: T_EARLY.slice(0, 10) },
+    { id: 'IV', name: 'IV · Contender Lounge', targets: T_EARLY },
+    { id: 'V', name: 'V · Round Table Hall', targets: T_MID.slice(0, 20) },
+    { id: 'VI', name: 'VI · Velvet Chamber', targets: T_MID.slice(0, 22) },
+    { id: 'VII', name: 'VII · Candlelit Dais', targets: T_MID },
+    { id: 'VIII', name: 'VIII · Scarlet Depths', targets: T_VIII },
   ];
+  for (const l of LOUNGES) l.rounds = l.targets.length;
 
   const OPPONENTS = [
     { id: 'red', name: 'Red Rose (+10 Insider Info)', handSize: 8, plays: 4, discards: 4, maxInf: 5, deck: 'standard' },
@@ -68,7 +71,7 @@
 
   function defaultState() {
     return {
-      lounge: 'I', roundNo: 1, target: TARGETS_I[0], scored: 0, playsLeft: 4, discardsLeft: 4,
+      lounge: 'I', roundNo: 1, target: 120, scored: 0, playsLeft: 4, discardsLeft: 4,
       hand: [], gone: {}, goneMods: [], deckComp: deckPreset('standard'), deckMods: [],
       money: 15, offers: [], heldSeals: [],
       chaosCards: [], chaosGone: 0, v: 2,
@@ -134,7 +137,9 @@
   };
   const fmt = (n) => Math.round(n).toLocaleString();
   const opponent = () => OPPONENTS.find((o) => o.id === state.opponent) || OPPONENTS[0];
-  const maxInformants = () => opponent().maxInf;
+  // Each card with the Fervour emotion in your deck adds one Informant slot.
+  const fervourSlots = () => state.deckMods.concat(state.chaosCards).filter((m) => m.emo === 'fervour').length;
+  const maxInformants = () => opponent().maxInf + fervourSlots();
 
   const informantsAZ = () => E.INFORMANTS.slice().sort((a, b) => a.name.localeCompare(b.name));
 

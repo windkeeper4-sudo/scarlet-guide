@@ -20,15 +20,15 @@
   // Hand types, weakest to strongest.
   const HC = 0, PAIR = 1, TWO_PAIR = 2, THREE = 3, STRAIGHT = 4, FLUSH = 5, FULL_HOUSE = 6, QUADS = 7, STRAIGHT_FLUSH = 8;
   const HANDS = [
-    { name: 'High Card', chips: 10, int: 1, lager: 'Solo', step: [10, 1], verified: false },
+    { name: 'High Card', chips: 10, int: 1, lager: 'Solo', step: [10, 2], verified: true },
     { name: 'One Pair', chips: 30, int: 2, lager: 'Golden', step: [15, 2], verified: true },
     { name: 'Two Pair', chips: 40, int: 2, lager: 'Double Strength', step: [20, 2], verified: true },
     { name: 'Three of a Kind', chips: 40, int: 3, lager: 'Triple Brew', step: [20, 2], verified: true },
     { name: 'Straight', chips: 40, int: 4, lager: 'Five Moons', step: [30, 3], verified: true },
     { name: 'Flush', chips: 50, int: 6, lager: 'Unity', step: [15, 3], verified: true },
-    { name: 'Full House', chips: 60, int: 6, lager: 'Smokey', step: [25, 2], verified: false },
+    { name: 'Full House', chips: 60, int: 6, lager: 'Smokey', step: [25, 3], verified: true },
     { name: 'Four of a Kind', chips: 80, int: 8, lager: 'Quadra', step: [40, 4], verified: true },
-    { name: 'Straight Flush', chips: 100, int: 10, lager: 'Ambrosia', step: [40, 4], verified: false },
+    { name: 'Straight Flush', chips: 100, int: 10, lager: 'Ambrosia', step: [40, 5], verified: true },
   ];
 
   // Which hand types "contain" a given hand (Balatro-style), used by Informant conditions.
@@ -52,8 +52,9 @@
     lurk: { name: 'Lurk (×1.5 while held)', heldX: 1.5 },
     chaos: { name: 'Chaos (+50 Chips, no rank/suit)', chips: 50, chaos: true },
     morph: { name: 'Morph (counts as any suit)', wild: true },
-    bind: { name: 'Bind (money)' },
-    chance: { name: 'Chance' },
+    bind: { name: 'Bind (3 Insider Info if held at round end)' },
+    // Opportune Chance: 20% for +20 Integrity, scored here at its average of +4.
+    chance: { name: 'Chance (20%: +20 Integrity, about +4)', int: 4 },
   };
   // Emotions (from Deterrence, Affectation, Ingratiation seals), tracked separately from the Insignia.
   const EMOTIONS = {
@@ -61,6 +62,7 @@
     fear: { name: 'Fear (+50 Chips)', chips: 50 },
     cunning: { name: 'Cunning (+10 Integrity)', int: 10 },
     delight: { name: 'Delight (×1.5 Integrity)', xint: 1.5 },
+    fervour: { name: 'Fervour (+1 Informant slot)', slot: 1 },
   };
 
   /*
@@ -131,7 +133,7 @@
     { id: 'evenSupremacy', name: 'Even Supremacy', rarity: R, price: 6, desc: 'Scoring 2, 4, 6, 8, 10 trigger one extra time', fx: [{ kind: 'retrigger', ranks: EVEN }] },
     { id: 'leap', name: 'Leap of Faith', rarity: R, price: 7, desc: 'Straights can skip one rank between cards', fx: [{ kind: 'rule', rule: 'leap' }] },
     { id: 'chaosCrown', name: 'Chaos Crown', rarity: R, price: 6, desc: '+25 Chips per Chaos card in deck', fx: [{ kind: 'counter', chips: 25, label: 'Chaos cards in deck' }] },
-    { id: 'benevolent', name: 'The Benevolent', rarity: R, price: 7, desc: 'Gains Integrity per card added to deck (enter its current bonus)', fx: [{ kind: 'counter', int: 1, label: 'current Integrity bonus' }] },
+    { id: 'benevolent', name: 'The Benevolent', rarity: R, price: 7, desc: '+0.2× Integrity per card added to the deck', fx: [{ kind: 'counter', xint: 0.2, label: 'cards added to deck' }] },
     { id: 'chaosSummoner', name: 'Chaos Summoner', rarity: R, price: 6, desc: 'Adds a Chaos card to the deck each round', fx: [] },
     { id: 'fortune', name: 'Fortune Crown', rarity: R, price: 5, desc: '25% chance to level up played hands', fx: [] },
     { id: 'finalThroes', name: 'Final Throes', rarity: R, price: 6, desc: '×3 Integrity on the last Play of each round', fx: [{ kind: 'lastPlay', xint: 3 }] },
@@ -140,7 +142,7 @@
     { id: 'devouring', name: 'Devouring Crown', rarity: R, price: 7, desc: 'Played cards lose Insignia effects; grows +0.1× Integrity', fx: [{ kind: 'rule', rule: 'devouring' }, { kind: 'counter', xint: 0.1, label: 'Insignias devoured' }] },
     { id: 'goodwill', name: 'Goodwill Crown', rarity: R, price: 6, desc: 'Adds (level total × 2) Integrity (enter its current bonus)', fx: [{ kind: 'counter', int: 1, label: 'current Integrity bonus' }] },
     { id: 'favoured', name: 'Favoured Crown', rarity: R, price: 7, desc: '+1 Two Pair level per 4 Two Pairs played (press + under Hand levels)', fx: [] },
-    { id: 'streak', name: 'Streak Crown', rarity: R, price: 4, desc: 'Insider Info for High Cards played in a row (no score effect)', fx: [] },
+    { id: 'streak', name: 'Streak Crown', rarity: R, price: 4, desc: '+12 Insider Info for High Cards played in a row (no score effect)', fx: [] },
     { id: 'higherEd', name: 'Higher Education', rarity: R, price: 5, desc: 'More Chips per level of the hand played (enter its current bonus)', fx: [{ kind: 'counter', chips: 1, label: 'current Chips bonus' }] },
     { id: 'thief', name: 'Thief', rarity: R, price: 6, desc: '+20 Chips per destroyed card', fx: [{ kind: 'counter', chips: 20, label: 'cards destroyed' }] },
     { id: 'assassin', name: 'Assassin', rarity: R, price: 6, desc: '+10 Integrity per card your deck is short of 52', fx: [{ kind: 'counter', int: 10, label: 'cards missing from deck' }] },
@@ -562,8 +564,8 @@
     { id: 'transformation', name: 'Transformation', price: 3, n: 1, apply: { ins: 'chaos' }, desc: 'Chaos (+50 Chips, no rank or suit) on 1 card' },
     { id: 'disappearance', name: 'Disappearance', price: 3, n: 1, apply: { ins: 'lurk' }, desc: 'Lurk (×1.5 while held) on 1 card' },
     { id: 'offering', name: 'Offering', price: 3, n: 1, apply: { ins: 'sacrifice' }, desc: 'Sacrifice (×2 Integrity, 25% break) on 1 card' },
-    { id: 'chains', name: 'Chains', price: 3, n: 1, apply: { ins: 'bind' }, desc: 'Bind (money) on 1 card' },
-    { id: 'opportunity', name: 'Opportunity', price: 3, n: 1, apply: { ins: 'chance' }, desc: 'Chance on 1 card' },
+    { id: 'chains', name: 'Chains', price: 3, n: 1, apply: { ins: 'bind' }, desc: 'Bind (3 Insider Info if held) on 1 card' },
+    { id: 'opportunity', name: 'Opportunity', price: 3, n: 1, apply: { ins: 'chance' }, desc: 'Chance (20%: +20 Integrity) on 1 card' },
     { id: 'deterrence', name: 'Deterrence', price: 5, n: 1, apply: { emo: 'fear' }, desc: 'Fear (+50 Chips) on 1 card' },
     { id: 'affectation', name: 'Affectation', price: 6, n: 1, apply: { emo: 'cunning' }, desc: 'Cunning (+10 Integrity) on 1 card' },
     { id: 'ingratiation', name: 'Ingratiation', price: 7, n: 1, apply: { emo: 'delight' }, desc: 'Delight (×1.5 Integrity) on 1 card' },

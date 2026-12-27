@@ -6,7 +6,7 @@ A small web page for the Scarlet Gambit card minigame in Silver Palace. Enter yo
 
 ## How to use it
 
-1. **Round:** the target fills in with the usual minimum to clear your Lounge and round (I to IV), and updates when you change either or press **Next round**. Set it to 0 to go for the highest score instead. Lounges V to VIII have no known targets, so type the one the game shows. With a target, it won't spend Discards chasing points you don't need. **Next round** also clears the Table Service offers. Keep Plays left and Discards left in sync with the game.
+1. **Round:** the target fills in with the minimum to clear your Lounge and round (all eight Lounges, from the release 1.0 table), and updates when you change either or press **Next round**. Set it to 0 to go for the highest score instead. With a target, it won't spend Discards chasing points you don't need. **Next round** also clears the Table Service offers. Keep Plays left and Discards left in sync with the game.
 2. **Your hand:** tap cards in the grid to add them. Chaos cards have their own button under the grid, because they have no rank or suit. Setting Chaos on a card moves it there, and in Edit deck mode the button adds a new Chaos card (for Chaos Summoner). Use the dropdown under a card to set its Insignia (Seize, Bellow, Sacrifice, Lurk and so on).
 3. **Informants:** all 72 known Informants are in one alphabetical list. Add yours in the same top-to-bottom order as in game. "Sort them for me" moves × multipliers to the bottom. Informants that grow over a run (Wax Collector, Thief, Spy and so on) get a box for their current count. Anything missing can be added as a custom Informant.
 4. **Hand levels:** press + each time you buy a Lager, or type the Chips and Integrity the game shows.
@@ -31,7 +31,9 @@ Deck tracking matters for the odds. Played and discarded cards are tracked autom
 Numbers come from community guides (Icy Veins, Silver Palace Meta, GMTreks, AllThings.How) and may differ from the current patch.
 
 - Informant, Wax Seal and Insignia data comes from [tooltip.gg's Scarlet Gambit planner](https://tooltip.gg/silver-palace/scarlet-gambit-planner/). Prices differ between sources, so treat them as a guide.
-- Per-Lager gains are confirmed for One Pair, Two Pair, Three of a Kind, Straight, Flush and Four of a Kind. High Card, Full House and Straight Flush are marked * and are guesses, so check them in game.
+- Effect data was checked against nuada.app and tooltip.gg (release 1.0) in December 2026.
+- The Chance Insignia (20% for +20 Integrity) is scored at its average, +4 Integrity.
+- Each card with the Fervour emotion adds one Informant slot.
 - Rule-changing Informants are modelled as: Clemency (4-card Flushes and Straights), Leap of Faith (Straights may skip one rank), Alliance (Moon+Rose and Snowflake+Feather count as one suit), Radiatio (all played cards score), Ensemble (all cards are face cards), Odd/Even Supremacy and Encore (scoring cards trigger again), Devouring Crown (ignores Insignias).
 - Chaos cards have no rank or suit, add 50 Chips and always score. Morph cards count as any suit.
 - Informants that only affect money, hand size or discards have no score effect here. Change Hand size, Plays or Discards in the settings yourself.
