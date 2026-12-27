@@ -11,15 +11,16 @@
   const T_MID = [150, 225, 300, 1100, 1650, 2200, 3500, 5250, 7000, 8000, 12000, 16000, 20000, 30000, 40000, 43000, 64500, 86000, 95000, 142500, 190000, 210000, 315000, 420000];
   const T_VIII = [150, 225, 300, 1500, 2250, 3000, 4000, 6000, 8000, 10000, 15000, 20000, 25000, 37500, 50000, 60000, 90000, 120000, 110000, 165000, 220000, 230000, 345000, 460000];
   const LOUNGES = [
-    { id: 'I', name: "I · Outsiders' Hall", targets: [120, 225, 300, 1000, 1500, 2000] },
-    { id: 'II', name: 'II · Public Parlour', targets: T_EARLY.slice(0, 8) },
-    { id: 'III', name: 'III · Silent Corridor', targets: T_EARLY.slice(0, 10) },
-    { id: 'IV', name: 'IV · Contender Lounge', targets: T_EARLY },
-    { id: 'V', name: 'V · Round Table Hall', targets: T_MID.slice(0, 20) },
-    { id: 'VI', name: 'VI · Velvet Chamber', targets: T_MID.slice(0, 22) },
-    { id: 'VII', name: 'VII · Candlelit Dais', targets: T_MID, discardMod: -1 },
-    { id: 'VIII', name: 'VIII · Scarlet Depths', targets: T_VIII, discardMod: -1 },
+    { id: 'I', name: "I · Outsiders' Hall", targets: [120, 225, 300, 1000, 1500, 2000], regular: 6 },
+    { id: 'II', name: 'II · Public Parlour', targets: T_EARLY.slice(0, 8), regular: 8 },
+    { id: 'III', name: 'III · Silent Corridor', targets: T_EARLY.slice(0, 10), regular: 10 },
+    { id: 'IV', name: 'IV · Contender Lounge', targets: T_EARLY, regular: 12 },
+    { id: 'V', name: 'V · Round Table Hall', targets: T_MID.slice(0, 20), regular: 12 },
+    { id: 'VI', name: 'VI · Velvet Chamber', targets: T_MID.slice(0, 22), regular: 12 },
+    { id: 'VII', name: 'VII · Candlelit Dais', targets: T_MID, regular: 14, discardMod: -1 },
+    { id: 'VIII', name: 'VIII · Scarlet Depths', targets: T_VIII, regular: 14, discardMod: -1 },
   ];
+  // regular = rounds before the Scarlet Finale; the rest of the targets are Finale rounds.
   for (const l of LOUNGES) l.rounds = l.targets.length;
 
   // Each deck belongs to one opponent. Only Lone Thorn (Red Rose) plays every Lounge; the other decks
@@ -299,6 +300,12 @@
     const typical = targetFor(state.lounge, state.roundNo);
     const th = $('typicalTarget');
     th.replaceChildren();
+    const lg = LOUNGES.find((x) => x.id === state.lounge);
+    if (lg && lg.rounds > lg.regular) {
+      th.append(state.roundNo <= lg.regular
+        ? `Round ${state.roundNo} of ${lg.regular}, then the Scarlet Finale (${lg.rounds - lg.regular} rounds). `
+        : `Scarlet Finale, round ${state.roundNo - lg.regular} of ${lg.rounds - lg.regular}. `);
+    } else if (lg) th.append(`Round ${state.roundNo} of ${lg.rounds}. `);
     if (typical && state.target !== typical) {
       th.append(`The minimum to clear this round is usually ${fmt(typical)}. `,
         el('button', { class: 'mini wide', onclick: () => { state.target = typical; changed(); } }, 'Use it'));
