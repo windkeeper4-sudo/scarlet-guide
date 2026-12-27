@@ -17,18 +17,21 @@
     { id: 'IV', name: 'IV · Contender Lounge', targets: T_EARLY },
     { id: 'V', name: 'V · Round Table Hall', targets: T_MID.slice(0, 20) },
     { id: 'VI', name: 'VI · Velvet Chamber', targets: T_MID.slice(0, 22) },
-    { id: 'VII', name: 'VII · Candlelit Dais', targets: T_MID },
-    { id: 'VIII', name: 'VIII · Scarlet Depths', targets: T_VIII },
+    { id: 'VII', name: 'VII · Candlelit Dais', targets: T_MID, discardMod: -1 },
+    { id: 'VIII', name: 'VIII · Scarlet Depths', targets: T_VIII, discardMod: -1 },
   ];
   for (const l of LOUNGES) l.rounds = l.targets.length;
 
+  // Each deck belongs to one opponent. Only Lone Thorn (Red Rose) plays every Lounge; the other decks
+  // start at the Velvet Chamber, then the Candlelit Dais, then the Scarlet Depths.
+  const LATE = ['VI', 'VII', 'VIII'];
   const OPPONENTS = [
-    { id: 'red', name: 'Red Rose (+10 Insider Info)', handSize: 8, plays: 4, discards: 4, maxInf: 5, deck: 'standard' },
-    { id: 'alf', name: 'Alf (+1 Informant slot, −1 Play)', handSize: 8, plays: 3, discards: 4, maxInf: 6, deck: 'standard' },
-    { id: 'lorin', name: 'Lorin (no face cards)', handSize: 8, plays: 4, discards: 4, maxInf: 5, deck: 'noFaces' },
-    { id: 'bentham', name: 'Bentham (leftovers become money)', handSize: 8, plays: 4, discards: 4, maxInf: 5, deck: 'standard' },
-    { id: 'argos', name: 'Argos (+2 hand size, −1 Informant slot)', handSize: 10, plays: 4, discards: 4, maxInf: 4, deck: 'standard' },
-    { id: 'gratia', name: 'Gratia (26 Moon + 26 Feather deck)', handSize: 8, plays: 4, discards: 4, maxInf: 5, deck: 'gratia' },
+    { id: 'red', name: 'Red Rose · Lone Thorn (+10 Insider Info)', handSize: 8, plays: 4, discards: 4, maxInf: 5, deck: 'standard', lounges: LOUNGES.map((l) => l.id) },
+    { id: 'alf', name: 'Alf · Unsated Curiosity (+1 Informant slot, −1 Play)', handSize: 8, plays: 3, discards: 4, maxInf: 6, deck: 'standard', lounges: LATE },
+    { id: 'lorin', name: 'Lorin · The Crownless (no face cards)', handSize: 8, plays: 4, discards: 4, maxInf: 5, deck: 'noFaces', lounges: LATE },
+    { id: 'bentham', name: 'Bentham · Flowing Source (leftovers become Insider Info)', handSize: 8, plays: 4, discards: 4, maxInf: 5, deck: 'standard', lounges: LATE },
+    { id: 'argos', name: 'Argos · Hearty Banquet (+2 hand size, −1 Informant slot)', handSize: 10, plays: 4, discards: 4, maxInf: 4, deck: 'standard', lounges: LATE },
+    { id: 'gratia', name: 'Gratia · Pure of Heart (26 Moon + 26 Feather deck)', handSize: 8, plays: 4, discards: 4, maxInf: 5, deck: 'gratia', lounges: LATE },
   ];
 
   // Display order for suits: Moon, Rose, Snowflake, Feather.
@@ -137,6 +140,17 @@
   };
   const fmt = (n) => Math.round(n).toLocaleString();
   const opponent = () => OPPONENTS.find((o) => o.id === state.opponent) || OPPONENTS[0];
+  // Keep the Lounge valid for the opponent and set Discards per round: the Candlelit Dais and Scarlet Depths take one away.
+  function applyLoungeRules() {
+    const o = opponent();
+    if (!o.lounges.includes(state.lounge)) { state.lounge = o.lounges[0]; state.roundNo = 1; }
+    const l = LOUNGES.find((x) => x.id === state.lounge);
+    state.discardsPerRound = Math.max(0, o.discards + (l.discardMod || 0));
+    state.discardsLeft = Math.min(state.discardsLeft, state.discardsPerRound);
+    state.target = targetFor(state.lounge, state.roundNo) || 0;
+  }
+  // Older saves may have a Lounge this opponent never plays.
+  if (!opponent().lounges.includes(state.lounge)) applyLoungeRules();
   // Each card with the Fervour emotion in your deck adds one Informant slot.
   const fervourSlots = () => state.deckMods.concat(state.chaosCards).filter((m) => m.emo === 'fervour').length;
   const maxInformants = () => opponent().maxInf + fervourSlots();
@@ -270,7 +284,11 @@
 
   function renderRound() {
     const lounge = $('lounge');
-    if (!lounge.options.length) for (const l of LOUNGES) lounge.append(el('option', { value: l.id }, l.name));
+    const allowed = opponent().lounges;
+    if (lounge.dataset.opp !== state.opponent) {
+      lounge.replaceChildren(...LOUNGES.filter((l) => allowed.includes(l.id)).map((l) => el('option', { value: l.id }, l.name)));
+      lounge.dataset.opp = state.opponent;
+    }
     lounge.value = state.lounge;
     $('roundNo').value = state.roundNo;
     $('target').value = state.target;
@@ -970,7 +988,7 @@
     $(id).addEventListener('change', (e) => { state[field] = Math.max(0, Math.floor(+e.target.value || 0)); if (after) after(); changed(); });
   }
 
-  $('lounge').addEventListener('change', (e) => { state.lounge = e.target.value; state.target = targetFor(state.lounge, state.roundNo) || 0; changed(); });
+  $('lounge').addEventListener('change', (e) => { state.lounge = e.target.value; applyLoungeRules(); changed(); });
   bindNumber('roundNo', 'roundNo', () => { state.roundNo = Math.max(1, state.roundNo); state.target = targetFor(state.lounge, state.roundNo) || 0; });
   bindNumber('target', 'target');
   bindNumber('scored', 'scored');
@@ -1078,6 +1096,8 @@
     state.gone = {}; state.goneMods = []; state.chaosGone = 0;
     state.hand = [];
     state.playsLeft = Math.min(state.playsLeft, o.plays);
+    state.discardsLeft = o.discards;
+    applyLoungeRules();
     changed();
   });
   // Opponent and deck starts closed and closes again when you tap anywhere outside it.
