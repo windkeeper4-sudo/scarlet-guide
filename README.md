@@ -34,6 +34,7 @@ Numbers come from community guides (Icy Veins, Silver Palace Meta, GMTreks, AllT
 - Effect data was checked against nuada.app and tooltip.gg (release 1.0) in December 2026.
 - The Chance Insignia (20% for +20 Integrity) is scored at its average, +4 Integrity.
 - Each card with the Fervour emotion adds one Informant slot.
+- Tick **Fated** on an Informant you own or one on offer. Fated Informants take a normal slot and can't be sold, so Table Service never suggests selling one and warns you before you buy one.
 - Only Red Rose (Lone Thorn) plays Lounges I to VIII. The other decks play the Velvet Chamber, Candlelit Dais and Scarlet Depths, so the Lounge menu only lists those for them. The Candlelit Dais and Scarlet Depths take away one Discard per round.
 - Rule-changing Informants are modelled as: Clemency (4-card Flushes and Straights), Leap of Faith (Straights may skip one rank), Alliance (Moon+Rose and Snowflake+Feather count as one suit), Radiatio (all played cards score), Ensemble (all cards are face cards), Odd/Even Supremacy and Encore (scoring cards trigger again), Devouring Crown (ignores Insignias).
 - Chaos cards have no rank or suit, add 50 Chips and always score. Morph cards count as any suit.

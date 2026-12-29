@@ -81,3 +81,20 @@ assert.strictEqual(use.mode, 'now');
 assert.strictEqual(use.after, 522);
 assert.ok(!use.targets.includes(6), 'suit seals skip face cards');
 console.log('All engine tests passed.');
+
+// Fated Informants are never replaced in the shop.
+{
+  const E = require('../engine.js');
+  const deck = []; for (let s = 0; s < 4; s++) for (let r = 2; r <= 14; r++) deck.push({ r, s });
+  const hands = E.HANDS.map((h) => ({ chips: h.chips, int: h.int, step: h.step.slice() }));
+  const ids = ['frost', 'bloodrose', 'crescent', 'windswept', 'pair'];
+  const mk = (fatedAll) => ids.map((id, i) => ({ def: E.INFORMANT_BY_ID[id], count: 0, key: 'own-' + i, fated: fatedAll || id !== 'pair' }));
+  const offer = [{ kind: 'informant', def: E.INFORMANT_BY_ID['familyTies'], price: 8 }];
+  const base = { deck, offers: offer, money: 20, maxInf: 5, handSize: 8, discards: 4, plays: 4 };
+  const r1 = E.shopAdvise(Object.assign({ build: { hands, informants: mk(false) } }, base), { samples: 30, sealSamples: 10 });
+  const a = r1.plans[0] && r1.plans[0].actions[0];
+  assert.ok(a && a.replaces === 'own-4', 'only the non-Fated Informant can be replaced');
+  const r2 = E.shopAdvise(Object.assign({ build: { hands, informants: mk(true) } }, base), { samples: 30, sealSamples: 10 });
+  assert.strictEqual(r2.plans.length, 0, 'no room when every slot is Fated');
+  console.log('Fated tests passed.');
+}

@@ -449,7 +449,9 @@
           counter ? el('label', { class: 'counter' }, counter.label.charAt(0).toUpperCase() + counter.label.slice(1) + ': ',
             el('input', { type: 'number', min: 0, step: 1, value: entry.count || 0, 'aria-label': def.name + ' ' + counter.label,
               onchange: (e) => { entry.count = Math.max(0, +e.target.value || 0); changed(); } })) : null,
-          (def.fx || []).length === 0 && !def.custom ? el('span', { class: 'muted small' }, ' (counts for Acquaintances only)') : null),
+          (def.fx || []).length === 0 && !def.custom ? el('span', { class: 'muted small' }, ' (counts for Acquaintances only)') : null,
+          el('label', { class: 'fated', title: "Fated Informants can't be sold or destroyed" },
+            el('input', { type: 'checkbox', checked: entry.fated ? '' : null, onchange: (e) => { entry.fated = e.target.checked; changed(); } }), ' Fated')),
         el('div', { class: 'inf-btns' },
           el('button', { class: 'mini', title: 'Move up', 'aria-label': 'Move ' + def.name + ' up', disabled: i === 0 ? '' : null, onclick: () => move(i, -1) }, '↑'),
           el('button', { class: 'mini', title: 'Move down', 'aria-label': 'Move ' + def.name + ' down', disabled: i === state.informants.length - 1 ? '' : null, onclick: () => move(i, 1) }, '↓'),
@@ -732,7 +734,7 @@
   function engineBuild() {
     return {
       hands: state.levels.map((l) => ({ chips: l.chips, int: l.int, step: l.step.slice() })),
-      informants: state.informants.map((e, i) => ({ def: informantDef(e), count: e.custom ? 1 : (e.count || 0), key: 'own-' + i })).filter((x) => x.def),
+      informants: state.informants.map((e, i) => ({ def: informantDef(e), count: e.custom ? 1 : (e.count || 0), key: 'own-' + i, fated: !!e.fated })).filter((x) => x.def),
     };
   }
   const baseParams = () => ({ handSize: state.handSize, discards: state.discardsPerRound, plays: state.playsPerRound });
@@ -765,7 +767,9 @@
     if (!state.offers.length) list.append(el('li', { class: 'muted' }, 'Nothing added yet.'));
     state.offers.forEach((o, i) => {
       list.append(el('li', {},
-        el('div', {}, el('span', { class: 'kind' }, KIND_LABEL[o.kind]), el('strong', {}, offerName(o)), el('span', { class: 'muted small' }, ' ' + offerDesc(o))),
+        el('div', {}, el('span', { class: 'kind' }, KIND_LABEL[o.kind]), el('strong', {}, offerName(o)), el('span', { class: 'muted small' }, ' ' + offerDesc(o)),
+          o.kind === 'informant' ? el('label', { class: 'fated', title: "Fated Informants can't be sold or destroyed" },
+            el('input', { type: 'checkbox', checked: o.fated ? '' : null, onchange: (e) => { o.fated = e.target.checked; changed(); } }), ' Fated') : null),
         el('div', { class: 'inf-btns' },
           el('input', { class: 'price', type: 'number', min: 0, value: o.price, 'aria-label': 'Price of ' + offerName(o), title: 'Price in Insider Info', onchange: (e) => { o.price = Math.max(0, +e.target.value || 0); changed(); } }),
           el('button', { class: 'mini', 'aria-label': 'Remove ' + offerName(o), onclick: () => { state.offers.splice(i, 1); changed(); } }, '×'))));
@@ -848,7 +852,7 @@
     const box = $('shopResult');
     if (!state.offers.length) { box.replaceChildren(el('p', { class: 'muted' }, 'Add the items on offer first.')); return; }
     box.replaceChildren(el('p', { class: 'muted' }, 'Trying every purchase… this takes a few seconds.'));
-    const offers = state.offers.map((o) => (o.kind === 'informant' ? { kind: 'informant', def: E.INFORMANT_BY_ID[o.id], price: o.price }
+    const offers = state.offers.map((o) => (o.kind === 'informant' ? { kind: 'informant', def: E.INFORMANT_BY_ID[o.id], price: o.price, fated: !!o.fated }
       : o.kind === 'seal' ? { kind: 'seal', seal: E.SEAL_BY_ID[o.id], price: o.price } : { kind: 'lager', hand: o.hand, price: o.price }));
     const payload = Object.assign({ deck: fullDeck(), build: engineBuild(), offers, money: state.money, maxInf: maxInformants() }, baseParams());
     let res;
@@ -859,6 +863,11 @@
     box.replaceChildren();
     box.append(el('p', {}, 'Your average best hand right now: ', el('strong', {}, fmt(res.baseValue)), ' points.'));
     const useful = res.plans.filter((p) => p.gain > 0.5 || p.moneyBonus > 0);
+    const full = state.informants.length >= maxInformants();
+    const allFated = full && state.informants.every((e) => e.fated);
+    if (allFated && state.offers.some((o) => o.kind === 'informant')) {
+      box.append(el('p', { class: 'warn' }, "Every Informant slot holds a Fated Informant, so you can't make room for a new one."));
+    }
     if (!useful.length) { box.append(el('p', {}, 'Nothing here improves your hands enough to be worth it. Save your Insider Info.')); }
     useful.forEach((p, n) => {
       const items = p.actions.map((a) => {
@@ -866,7 +875,8 @@
         if (a.kind === 'lager') return el('li', {}, `Buy ${offerName(o)} (${E.HANDS[o.hand].name} level up)`);
         if (a.kind === 'informant') {
           const rep = a.replaces && a.replaces.startsWith('own-') ? informantDef(state.informants[+a.replaces.slice(4)]) : null;
-          return el('li', {}, `Buy ${offerName(o)}`, rep ? ` and sell ${rep.name} to make room` : '');
+          return el('li', {}, `Buy ${offerName(o)}`, rep ? ` and sell ${rep.name} to make room` : '',
+            a.fated ? el('span', { class: 'warn-text' }, '. It is Fated, so it keeps this slot for the rest of the run') : '');
         }
         const seal = E.SEAL_BY_ID[o.id];
         if (seal.apply.money) return el('li', {}, `Buy ${seal.name} and use it right away for extra Insider Info`);
@@ -890,7 +900,7 @@
       if (a.kind === 'lager') levelUp(o.hand, 1, true);
       else if (a.kind === 'informant') {
         if (a.replaces && a.replaces.startsWith('own-')) removeIdx.push(+a.replaces.slice(4));
-        state.informants.push({ id: o.id, count: 0 });
+        state.informants.push(o.fated ? { id: o.id, count: 0, fated: true } : { id: o.id, count: 0 });
       } else if (a.kind === 'seal') {
         const seal = E.SEAL_BY_ID[o.id];
         if (!seal.apply.money) {

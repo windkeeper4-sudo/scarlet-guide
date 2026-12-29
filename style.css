@@ -280,3 +280,8 @@ footer { color: var(--text-3); font-size: 12px; line-height: 16px; padding: 16px
   .toast, .toast.leaving { transition: opacity 150ms ease; }
   @starting-style { .toast { transform: translateX(-50%); } }
 }
+
+/* Fated Informants: can't be sold or destroyed */
+label.fated { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 12px; line-height: 16px; color: var(--text-3); cursor: pointer; white-space: nowrap; }
+label.fated input { margin: 0; accent-color: var(--accent); }
+.warn-text { color: var(--negative); }

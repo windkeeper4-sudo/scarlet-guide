@@ -810,7 +810,7 @@
     function applyPlan(offerIdxs) {
       let build = { hands: baseBuild.hands.map((h) => ({ ...h })), informants: baseBuild.informants.slice() };
       let deck = shop.deck;
-      let moneyBonus = 0, sealGain = 0;
+      let moneyBonus = 0, sealGain = 0, blocked = false;
       const actions = [];
       // Lagers and Informants first, then seals so their targets suit the final build.
       const ordered = offerIdxs.slice().sort((a, b) => (shop.offers[a].kind === 'seal') - (shop.offers[b].kind === 'seal'));
@@ -821,19 +821,21 @@
           build.hands[o.hand] = { ...h, chips: h.chips + h.step[0], int: h.int + h.step[1] };
           actions.push({ offer: oi, kind: 'lager', hand: o.hand });
         } else if (o.kind === 'informant') {
-          const entry = { def: o.def, count: 0, key: 'new-' + oi };
+          const entry = { def: o.def, count: 0, key: 'new-' + oi, fated: !!o.fated };
           if (build.informants.length < shop.maxInf) {
             build.informants = orderInformants(build.informants.concat([entry]));
-            actions.push({ offer: oi, kind: 'informant' });
+            actions.push({ offer: oi, kind: 'informant', fated: !!o.fated });
           } else {
-            // Replace whichever owned Informant hurts least to lose.
+            // Replace whichever owned Informant hurts least to lose. Fated Informants can't be sold.
             let best = null;
             for (let r = 0; r < build.informants.length; r++) {
+              if (build.informants[r].fated) continue;
               const trial = orderInformants(build.informants.filter((_, j) => j !== r).concat([entry]));
               const v = buildValue({ hands: build.hands, informants: trial }, deck, base, Math.max(40, opts.samples >> 2), opts.seed + 1);
               if (!best || v > best.v) best = { v, r, trial };
             }
-            actions.push({ offer: oi, kind: 'informant', replaces: build.informants[best.r].key });
+            if (!best) { blocked = true; continue; }
+            actions.push({ offer: oi, kind: 'informant', replaces: build.informants[best.r].key, fated: !!o.fated });
             build.informants = best.trial;
           }
         } else if (o.kind === 'seal') {
@@ -860,7 +862,7 @@
           actions.push({ offer: oi, kind: 'seal', hold: true, once: sv.once });
         }
       }
-      return { build, deck, actions, moneyBonus, sealGain };
+      return { build, deck, actions, moneyBonus, sealGain, blocked };
     }
 
     const affordable = (idxs) => idxs.reduce((s, i) => s + (shop.offers[i].price || 0), 0) <= (shop.money || 0);
@@ -869,13 +871,13 @@
       const a = applyPlan(idxs);
       const v = value(a.build, a.deck) + a.sealGain;
       const cost = idxs.reduce((s, i) => s + (shop.offers[i].price || 0), 0);
-      return { offers: idxs, cost, value: v, gain: v - baseValue, actions: a.actions, moneyBonus: a.moneyBonus };
+      return { offers: idxs, cost, value: v, gain: v - baseValue, actions: a.actions, moneyBonus: a.moneyBonus, blocked: a.blocked };
     };
 
     const singles = [];
     shop.offers.forEach((o, i) => {
       const p = evalPlan([i]);
-      p.affordable = affordable([i]);
+      p.affordable = affordable([i]) && !p.blocked;
       singles.push(p);
     });
     for (const p of singles) if (p.affordable) plans.push(p);
@@ -887,7 +889,7 @@
       combos.push([strong[i], strong[j]]);
       if (opts.maxPlan >= 3) for (let k = j + 1; k < strong.length; k++) combos.push([strong[i], strong[j], strong[k]]);
     }
-    for (const c of combos) if (affordable(c)) plans.push(evalPlan(c));
+    for (const c of combos) if (affordable(c)) { const p = evalPlan(c); if (!p.blocked) plans.push(p); }
     plans.sort((a, b) => b.gain - a.gain || a.cost - b.cost);
     return { baseValue, plans: plans.slice(0, 6), singles };
   }
